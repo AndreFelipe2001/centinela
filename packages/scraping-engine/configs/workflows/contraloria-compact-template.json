@@ -1,0 +1,35 @@
+{
+  "id": "contraloria-compact-template",
+  "name": "Contraloria Persona Natural Compact",
+  "vars": {
+    "tipoDocumento": "CC",
+    "numeroDocumento": "1193511348"
+  },
+  "out": "artifacts/contraloria",
+  "steps": [
+    {
+      "open": "https://www.contraloria.gov.co/web/guest/persona-natural",
+      "wait": "domcontentloaded"
+    },
+    {
+      "wait": 3000
+    },
+    {
+      "select": "#ddlTipoDocumento",
+      "value": "{{tipoDocumento}}",
+      "timeout": 20000
+    },
+    {
+      "type": "#txtNumeroDocumento",
+      "value": "{{numeroDocumento}}",
+      "timeout": 20000
+    },
+    {
+      "download": "pdf",
+      "trigger": "input[type=\"submit\"][name=\"ctl00\\$MainContent\\$btnBuscar\"]",
+      "file": "certificado-{{numeroDocumento}}-{{__runId}}.pdf",
+      "actionTimeout": 20000,
+      "timeout": 30000
+    }
+  ]
+}

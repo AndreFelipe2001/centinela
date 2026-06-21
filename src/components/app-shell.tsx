@@ -3,13 +3,20 @@
 import * as React from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { useSession, signOut } from "next-auth/react"
-import { useStore } from "@/lib/store"
+import { signOut, useSession } from "next-auth/react"
+import {
+  Activity,
+  Calendar,
+  GitBranch,
+  LayoutDashboard,
+  Settings,
+  Users,
+} from "lucide-react"
 import { useAsignaciones, usePerfiles } from "@/hooks/queries"
 import { tienePermisoGlobal } from "@/lib/permissions"
-import { Button } from "@/components/ui/button"
-import { Activity, GitBranch, Calendar, Users, Settings, LayoutDashboard } from "lucide-react"
+import { useStore } from "@/lib/store"
 import { cn } from "@/lib/utils"
+import { Button } from "@/components/ui/button"
 
 interface NavItem {
   href: string
@@ -21,20 +28,19 @@ interface NavItem {
 const navSections: { section: string; items: NavItem[] }[] = [
   {
     section: "General",
-    items: [
-      { href: "/", label: "Panel general", icon: LayoutDashboard, permiso: null },
-    ],
+    items: [{ href: "/", label: "Panel general", icon: LayoutDashboard, permiso: null }],
   },
   {
     section: "Operaciones",
     items: [
       { href: "/flows", label: "Flujos", icon: GitBranch, permiso: null },
-      { href: "/tasks", label: "Programación", icon: Calendar, permiso: null },
+      { href: "/tasks", label: "Programacion", icon: Calendar, permiso: null },
       { href: "/logs", label: "Ejecuciones", icon: Activity, permiso: "ejecuciones.ver" },
     ],
   },
+
   {
-    section: "Compartimentación",
+    section: "Compartimentacion",
     items: [
       { href: "/usuarios", label: "Usuarios", icon: Users, permiso: "sistema.usuarios" },
       { href: "/perfiles", label: "Perfiles", icon: Settings, permiso: "sistema.perfiles" },
@@ -72,7 +78,7 @@ function AppShell({ children }: { children: React.ReactNode }) {
           </div>
           <div className="min-w-0">
             <h1 className="m-0 text-lg font-bold">Centinela</h1>
-            <span className="text-xs text-sidebar-foreground/70">Sistema de gestión</span>
+            <span className="text-xs text-sidebar-foreground/70">Sistema de gestion</span>
           </div>
         </Link>
 
@@ -93,7 +99,7 @@ function AppShell({ children }: { children: React.ReactNode }) {
               className="w-full text-sidebar-foreground/70 hover:bg-white/10 hover:text-white"
               onClick={() => signOut({ callbackUrl: "/login" })}
             >
-              Cerrar sesión
+              Cerrar sesion
             </Button>
           </div>
         ) : (
@@ -118,17 +124,21 @@ function AppShell({ children }: { children: React.ReactNode }) {
               {section.items.map((item) => {
                 const Icon = item.icon
                 const permiso = item.permiso
-                const hasPermiso = sessionLoading ? true : permiso
-                  ? tienePermisoGlobal(asignaciones, perfiles, currentUserId ?? "", permiso)
-                  : currentUserId !== null
+                const hasPermiso = sessionLoading
+                  ? true
+                  : permiso
+                    ? tienePermisoGlobal(asignaciones, perfiles, currentUserId ?? "", permiso)
+                    : currentUserId !== null
+
                 if (!hasPermiso) return null
+
                 return (
                   <Link
                     key={item.href}
                     href={item.href}
                     className={cn(
                       "flex items-center gap-2 rounded-xl border-0 px-3 py-2.5 text-left text-sm font-bold text-sidebar-foreground/90 no-underline transition-colors duration-150 hover:bg-white/10 hover:text-white",
-                      (pathname === item.href || pathname.startsWith(`${item.href}/`)) && "bg-white/10 text-white",
+                      (pathname === item.href || pathname.startsWith(`${item.href}/`)) && "bg-white/10 text-white"
                     )}
                   >
                     <Icon className="size-4" />
@@ -141,16 +151,14 @@ function AppShell({ children }: { children: React.ReactNode }) {
         </nav>
 
         <div className="mt-auto rounded-2xl border border-white/10 bg-white/5 p-4">
-          <p className="mb-1 text-xs text-sidebar-foreground/70">Compartimentación</p>
+          <p className="mb-1 text-xs text-sidebar-foreground/70">Compartimentacion</p>
           <strong className="text-xs font-semibold">
             Usuarios con perfiles de permisos asignados a grupos.
           </strong>
         </div>
       </aside>
 
-      <main className="overflow-auto p-5 max-sm:p-3">
-        {children}
-      </main>
+      <main className="overflow-auto p-5 max-sm:p-3">{children}</main>
     </div>
   )
 }

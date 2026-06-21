@@ -20,9 +20,20 @@
 # production
 /build
 
+# workflow output artifacts
+/artifacts/
+
 # misc
 .DS_Store
 *.pem
+
+# workspace node_modules
+packages/*/node_modules/
+
+# scraping-engine build & runtime files
+packages/scraping-engine/dist/
+packages/scraping-engine/artifacts/
+packages/scraping-engine/storage/
 
 # debug
 npm-debug.log*

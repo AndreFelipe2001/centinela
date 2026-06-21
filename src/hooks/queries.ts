@@ -1,5 +1,14 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
-import type { Grupo, Flujo, FlujoVersion, Tarea, Log, Usuario, Perfil, Asignacion } from "@/lib/store"
+import type {
+  Asignacion,
+  Flujo,
+  FlujoVersion,
+  Grupo,
+  Log,
+  Perfil,
+  Tarea,
+  Usuario,
+} from "@/lib/store"
 import {
   createGroupAction,
   deleteGroupAction,
@@ -224,6 +233,13 @@ export function useDeleteTask() {
   return useMutation({
     mutationFn: (id: string) => api(`/api/tasks/${id}`, { method: "DELETE" }),
     onSuccess: () => qc.invalidateQueries({ queryKey: taskKeys.all }),
+  })
+}
+
+export function useLaunchFlowRun() {
+  return useMutation({
+    mutationFn: ({ flowId, ...data }: { flowId: string; mode: "graph" | "flat"; concurrency?: number; profile?: string; outputPath?: string }) =>
+      api(`/api/scraping/flows/${flowId}/run`, { method: "POST", body: JSON.stringify(data) }),
   })
 }
 

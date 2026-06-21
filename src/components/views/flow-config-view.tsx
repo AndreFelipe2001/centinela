@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react"
 import { Info, Sparkles } from "lucide-react"
 import { toast } from "sonner"
 import { BadgeStatus } from "@/components/badge-status"
+import { FlowRunDialog } from "@/components/flows/flow-run-dialog"
 import { Panel } from "@/components/panel"
 import { Button } from "@/components/ui/button"
 import {
@@ -18,7 +19,6 @@ import {
 } from "@/components/ui/sheet"
 import {
   useAsignaciones,
-  useCreateLog,
   useFlow,
   useFlowVersions,
   useGroups,
@@ -144,10 +144,10 @@ export function FlowConfigView({ flowId }: { flowId: string }) {
   const { data: asignaciones = [] } = useAsignaciones()
   const updateFlowConfig = useUpdateFlowConfig()
   const restoreFlowVersion = useRestoreFlowVersion()
-  const createLog = useCreateLog()
   const [jsonContent, setJsonContent] = useState("")
   const [jsonStatus, setJsonStatus] = useState("JSON listo para editar.")
   const [jsonError, setJsonError] = useState(false)
+  const [runDialogOpen, setRunDialogOpen] = useState(false)
 
   useEffect(() => {
     if (!flow) return
@@ -191,34 +191,6 @@ export function FlowConfigView({ flowId }: { flowId: string }) {
       setJsonError(true)
     }
   }, [jsonContent])
-
-  const runTest = useCallback(async () => {
-    if (!flow) return
-
-    try {
-      const parsed = JSON.parse(jsonContent) as Record<string, unknown>
-      createLog.mutate({
-        flowId: flow.id,
-        flowName: flow.name,
-        mode: "Prueba",
-        result: "Exitoso",
-        message: `Se simulo la ejecucion del flujo con ${(parsed.nodes as unknown[])?.length ?? (parsed.steps as unknown[])?.length ?? 0} paso(s).`,
-        date: new Date().toLocaleString("es-CO"),
-      })
-      setJsonStatus("Prueba ejecutada con la configuracion actual, sin crear una nueva version.")
-      setJsonError(false)
-      toast.success("Prueba ejecutada", {
-        description: `Se registro una prueba para "${flow.name}".`,
-      })
-    } catch (caughtError) {
-      const description = caughtError instanceof Error ? caughtError.message : "Revisa el JSON antes de ejecutar la prueba."
-      setJsonStatus(`Error JSON: ${description}`)
-      setJsonError(true)
-      toast.error("No fue posible ejecutar la prueba", {
-        description,
-      })
-    }
-  }, [flow, jsonContent, createLog])
 
   const restoreVersion = useCallback(async (versionId: string, versionNumber: number) => {
     if (!flow) return
@@ -406,10 +378,10 @@ export function FlowConfigView({ flowId }: { flowId: string }) {
               variant="outline"
               size="sm"
               className="border-warning/30 text-warning hover:bg-warning/10"
-              onClick={runTest}
+              onClick={() => setRunDialogOpen(true)}
               disabled={updateFlowConfig.isPending || restoreFlowVersion.isPending}
             >
-              Ejecutar prueba
+              Ejecutar flujo real
             </Button>
           )}
           {canEdit && (
@@ -453,6 +425,12 @@ export function FlowConfigView({ flowId }: { flowId: string }) {
           }}
         />
       </div>
+
+      <FlowRunDialog
+        flow={flow}
+        open={runDialogOpen}
+        onOpenChange={setRunDialogOpen}
+      />
     </Panel>
   )
 }

@@ -23,7 +23,6 @@ export type Log = { id: string; flowId: string; flowName: string; mode: string; 
 export type Usuario = { id: string; nombre: string; email: string }
 export type Perfil = { id: string; nombre: string; permisos: string[] }
 export type Asignacion = { id: string; usuarioId: string; grupoId: string; perfilId: string }
-
 type StoreContextType = {
   currentUserId: string | null
   setCurrentUser: (id: string | null) => void

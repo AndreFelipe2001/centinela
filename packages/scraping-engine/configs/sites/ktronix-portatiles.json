@@ -1,0 +1,75 @@
+{
+  "id": "ktronix-portatiles",
+  "name": "Ktronix Portatiles",
+  "categoryUrl": "https://www.ktronix.com/computadores-tablet/computadores-portatiles/c/BI_104_KTRON",
+  "provider": {
+    "type": "algolia-category",
+    "applicationId": "QX5IPS1B1Q",
+    "apiKey": "7a8800d62203ee3a9ff1cdf74f99b268",
+    "indexName": "ktronixIndexAlgoliaPRD",
+    "facetFilters": [
+      "allcategories_string_mv:BI_104_KTRON"
+    ],
+    "hitsPerPage": 100
+  },
+  "pipeline": {
+    "steps": [
+      "fetch-category-records",
+      "normalize-products",
+      "write-json"
+    ],
+    "output": {
+      "directory": "artifacts",
+      "format": "json",
+      "filenameTemplate": "{id}-{date}.json"
+    }
+  },
+  "mapping": {
+    "id": "objectID",
+    "sku": "code_string",
+    "name": "name_text_es",
+    "brand": "brand_string_mv[0]",
+    "url": "url_es_string",
+    "price": "discountprice_double",
+    "basePrice": "baseprice_cop_string",
+    "discountText": "percentagediscount_string",
+    "rating": "averagescore_double",
+    "reviews": "totalreviews_int",
+    "stockStatus": "stocklevelstatus_string",
+    "stockLevel": "stocklevel_int",
+    "categories": "categoryname_text_es_mv",
+    "allCategories": "allcategories_string_mv",
+    "processor": [
+      "tipo-procesador_string_mv[0]",
+      "procesador-portatil_string_mv[0]",
+      "marca-procesador-computador_string_mv[0]"
+    ],
+    "processorBrand": [
+      "marca-procesador-pc_string_mv[0]",
+      "marca-procesador-computador_string_mv[0]"
+    ],
+    "ram": "memoria-ram_string_mv[0]",
+    "storage": [
+      "capacidad-ssd_string_mv[0]",
+      "capacidad-disco-duro_string_mv[0]"
+    ],
+    "screen": [
+      "tamano-pantalla-portatil_string_mv[0]",
+      "tamaño-pantalla_string_mv[0]"
+    ],
+    "os": "sistema-operativo_string_mv[0]",
+    "color": "color_string_mv[0]",
+    "keyFeatures": "keyfeatures_string_mv",
+    "comparableAttributes": "comparableattributes_detailed_string_mv",
+    "image": [
+      "img-820wx820h_string",
+      "img-750wx750h_string"
+    ],
+    "rawLastUpdated": "last_updated_date"
+  },
+  "transforms": {
+    "url": {
+      "prefix": "https://www.ktronix.com"
+    }
+  }
+}

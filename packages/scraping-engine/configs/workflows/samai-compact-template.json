@@ -1,0 +1,124 @@
+{
+  "id": "samai-compact-template",
+  "name": "SAMAI Compact Template",
+  "out": "artifacts",
+  "vars": {},
+  "steps": [
+    {
+      "make": "urlsProcesos",
+      "from": "template",
+      "template": "https://samai.consejodeestado.gov.co/Vistas/Casos/list_procesos.aspx?guid={{guid}}",
+      "param": "guid",
+      "values": [
+        "110013343066202500125001100133",
+        "110013343058202500135001100133",
+        "110013343066202500117001100133",
+        "110013343059202500133001100133",
+        "110013343064202500133001100133",
+        "110010324000201600391001100103",
+        "630013333003201700387006300133",
+        "110010324000201900478001100103",
+        "250002336000201900810002500023",
+        "110013336035201900263022500023",
+        "540013333001202000156005449833",
+        "190013333010202000001001900133",
+        "250002342000202100945002500023",
+        "110013335022202200053012500023",
+        "250002342000202000166002500023",
+        "250002342000202200050002500023",
+        "250002342000202100968002500023",
+        "110010324000202200350001100103",
+        "250002342000202000797002500023",
+        "110013335007202300206012500023",
+        "130012333000202200141001300123",
+        "110013335018202300185001100133",
+        "080013333007202300306000800133",
+        "110013336037202000159001100133",
+        "110013335010202400199001100133",
+        "110013335028202400152001100133",
+        "110010324000202400229001100103",
+        "250002342000202101069002500023",
+        "110013335026202400547001100133",
+        "110013343063202500097001100133",
+        "110013336031202500116001100133",
+        "110013343062202500138001100133",
+        "110013343062202500149001100133",
+        "110013336033202500154001100133",
+        "110013343066202500129001100133",
+        "110013336035202500121001100133",
+        "110013343059202500121001100133",
+        "110013336035202500137001100133",
+        "110013343060202500153001100133",
+        "110013343061202500141001100133",
+        "110013343061202500098001100133",
+        "110013343058202500289001100133"
+      ]
+    },
+    {
+      "each": "urlsProcesos",
+      "as": "urlActual",
+      "index": "procesoIndex",
+      "do": [
+        {
+          "open": "{{urlActual}}",
+          "wait": "domcontentloaded",
+          "timeout": 30000
+        },
+        {
+          "extract": "textos",
+          "onError": "partial",
+          "fields": {
+            "v1": "#MainContent_Lbldato1",
+            "v2": "#MainContent_Lbldato2",
+            "v3": {
+              "selector": "#MainContent_Lbldato3",
+              "pipe": ["removeWhitespace", "trim"]
+            }
+          }
+        },
+        { "wait": 100 },
+        {
+          "type": "#MainContent_TxtCaptcha2",
+          "value": "{{textos.v1}}{{textos.v2}}{{textos.v3}}"
+        },
+        {
+          "click": "#MainContent_CmdNoRobot",
+          "wait": "domcontentloaded"
+        },
+        {
+          "extract": "datosRadicados",
+          "mode": "append",
+          "onError": "partial",
+          "fields": {
+            "Radicado": {
+              "selector": "#MainContent_lblradicacion",
+              "default": "N/A",
+              "pipe": ["trim", "removeWhitespace"]
+            },
+            "Clase": {
+              "selector": "#MainContent_lblclase1",
+              "default": "N/A",
+              "pipe": ["trim"]
+            },
+            "Vigente": {
+              "selector": "#FW_LTR_vigente",
+              "default": "N/A",
+              "pipe": ["trim", "normalizeSpaces", "removeHtml", "removeWhitespace"]
+            },
+            "Ponente": {
+              "selector": "#FW_DP_ponente",
+              "default": "N/A",
+              "pipe": ["trim", "normalizeSpaces", "removeHtml"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "export": "datosRadicados",
+      "as": "xlsx",
+      "file": "Procesos_Optimizado_{{__runId}}",
+      "out": "archivoSalida"
+    }
+  ]
+}

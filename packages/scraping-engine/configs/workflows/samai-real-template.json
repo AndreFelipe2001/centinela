@@ -1,0 +1,243 @@
+{
+  "id": "samai-real-template",
+  "name": "SAMAI Real Template",
+  "startNodeId": "node-multilink",
+  "variables": {},
+  "nodes": [
+    {
+      "id": "node-multilink",
+      "type": "multi-link",
+      "label": "URLs SAMAI",
+      "position": { "x": -215.8, "y": 166.2 },
+      "config": {
+        "config": {
+          "mode": "template",
+          "template": "https://samai.consejodeestado.gov.co/Vistas/Casos/list_procesos.aspx?guid={{guid}}",
+          "parameterName": "guid",
+          "parameters": [
+            "110013343066202500125001100133",
+            "110013343058202500135001100133",
+            "110013343066202500117001100133",
+            "110013343059202500133001100133",
+            "110013343064202500133001100133",
+            "110010324000201600391001100103",
+            "630013333003201700387006300133",
+            "110010324000201900478001100103",
+            "250002336000201900810002500023",
+            "110013336035201900263022500023",
+            "540013333001202000156005449833",
+            "190013333010202000001001900133",
+            "250002342000202100945002500023",
+            "110013335022202200053012500023",
+            "250002342000202000166002500023",
+            "250002342000202200050002500023",
+            "250002342000202100968002500023",
+            "110010324000202200350001100103",
+            "250002342000202000797002500023",
+            "110013335007202300206012500023",
+            "130012333000202200141001300123",
+            "110013335018202300185001100133",
+            "080013333007202300306000800133",
+            "110013336037202000159001100133",
+            "110013335010202400199001100133",
+            "110013335028202400152001100133",
+            "110010324000202400229001100103",
+            "250002342000202101069002500023",
+            "110013335026202400547001100133",
+            "110013343063202500097001100133",
+            "110013336031202500116001100133",
+            "110013343062202500138001100133",
+            "110013343062202500149001100133",
+            "110013336033202500154001100133",
+            "110013343066202500129001100133",
+            "110013336035202500121001100133",
+            "110013343059202500121001100133",
+            "110013336035202500137001100133",
+            "110013343060202500153001100133",
+            "110013343061202500141001100133",
+            "110013343061202500098001100133",
+            "110013343058202500289001100133"
+          ]
+        },
+        "outputVariable": "urlsProcesos"
+      }
+    },
+    {
+      "id": "node-loop",
+      "type": "loop",
+      "label": "Loop Optimizado",
+      "position": { "x": -291.8, "y": 392.1 },
+      "config": {
+        "dataVariable": "urlsProcesos",
+        "itemVariable": "urlActual",
+        "indexVariable": "procesoIndex"
+      }
+    },
+    {
+      "id": "node-open-url",
+      "type": "open-url",
+      "label": "Abrir",
+      "position": { "x": 37.9, "y": 353.6 },
+      "config": {
+        "url": "{{urlActual}}",
+        "waitUntil": "domcontentloaded",
+        "timeout": 30000
+      }
+    },
+    {
+      "id": "node-extract-captcha",
+      "type": "advanced-extract",
+      "label": "CAPTCHA",
+      "position": { "x": 35.3, "y": 617.4 },
+      "config": {
+        "mode": "single",
+        "outputVariable": "textos",
+        "timeout": 10000,
+        "fields": [
+          { "name": "v1", "selector": "#MainContent_Lbldato1", "required": false },
+          { "name": "v2", "selector": "#MainContent_Lbldato2", "required": false },
+          {
+            "name": "v3",
+            "selector": "#MainContent_Lbldato3",
+            "required": false,
+            "transforms": {
+              "transforms": [
+                { "function": "removeWhitespace" },
+                { "function": "trim" }
+              ],
+              "onError": "skip"
+            }
+          }
+        ],
+        "baseSelector": "",
+        "onError": "partial"
+      }
+    },
+    {
+      "id": "node-wait-1",
+      "type": "wait",
+      "label": "Wait 1",
+      "position": { "x": 13.4, "y": 923.3 },
+      "config": { "ms": "100" }
+    },
+    {
+      "id": "node-type-captcha",
+      "type": "type",
+      "label": "Type CAPTCHA",
+      "position": { "x": 35.8, "y": 1144.7 },
+      "config": {
+        "selector": "#MainContent_TxtCaptcha2",
+        "text": "{{textos.v1}}{{textos.v2}}{{textos.v3}}",
+        "clearFirst": false,
+        "pressEnter": false,
+        "delay": 0
+      }
+    },
+    {
+      "id": "node-click-submit",
+      "type": "click",
+      "label": "Submit",
+      "position": { "x": 344.7, "y": 670.8 },
+      "config": {
+        "selector": "#MainContent_CmdNoRobot",
+        "waitAfter": "domcontentloaded",
+        "scrollIntoView": false
+      }
+    },
+    {
+      "id": "node-extract-datos",
+      "type": "advanced-extract",
+      "label": "Datos",
+      "position": { "x": 770.7, "y": 418.6 },
+      "config": {
+        "mode": "single",
+        "outputVariable": "ultimoProceso",
+        "appendToVariable": "datosRadicados",
+        "outputMode": "append",
+        "timeout": 10000,
+        "onError": "partial",
+        "fields": [
+          {
+            "name": "Radicado",
+            "selector": "#MainContent_lblradicacion",
+            "required": false,
+            "default": "N/A",
+            "transforms": {
+              "transforms": [
+                { "function": "trim" },
+                { "function": "removeWhitespace" }
+              ],
+              "onError": "skip"
+            }
+          },
+          {
+            "name": "Clase",
+            "selector": "#MainContent_lblclase1",
+            "required": false,
+            "default": "N/A",
+            "transforms": {
+              "transforms": [{ "function": "trim" }],
+              "onError": "skip"
+            }
+          },
+          {
+            "name": "Vigente",
+            "selector": "#FW_LTR_vigente",
+            "required": false,
+            "default": "N/A",
+            "transforms": {
+              "transforms": [
+                { "function": "trim" },
+                { "function": "normalizeSpaces" },
+                { "function": "removeHtml" },
+                { "function": "removeWhitespace" }
+              ],
+              "onError": "skip"
+            }
+          },
+          {
+            "name": "Ponente",
+            "selector": "#FW_DP_ponente",
+            "required": false,
+            "default": "N/A",
+            "transforms": {
+              "transforms": [
+                { "function": "trim" },
+                { "function": "normalizeSpaces" },
+                { "function": "removeHtml" }
+              ],
+              "onError": "skip"
+            }
+          }
+        ],
+        "baseSelector": ""
+      }
+    },
+    {
+      "id": "node-export",
+      "type": "export-file",
+      "label": "Export",
+      "position": { "x": -364.5, "y": 718.3 },
+      "config": {
+        "dataVariable": "datosRadicados",
+        "format": "xlsx",
+        "filename": "Procesos_Optimizado_{{__runId}}",
+        "outputVariable": "archivoSalida"
+      }
+    }
+  ],
+  "edges": [
+    { "from": "node-multilink", "to": "node-loop" },
+    { "from": "node-loop", "to": "node-open-url", "label": "body" },
+    { "from": "node-loop", "to": "node-export", "label": "next" },
+    { "from": "node-open-url", "to": "node-extract-captcha" },
+    { "from": "node-extract-captcha", "to": "node-wait-1" },
+    { "from": "node-wait-1", "to": "node-type-captcha" },
+    { "from": "node-type-captcha", "to": "node-click-submit" },
+    { "from": "node-click-submit", "to": "node-extract-datos" },
+    { "from": "node-extract-datos", "to": "node-export" }
+  ],
+  "output": {
+    "directory": "artifacts"
+  }
+}

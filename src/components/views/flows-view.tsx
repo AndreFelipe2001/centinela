@@ -6,6 +6,7 @@ import { Ellipsis } from "lucide-react"
 import { startTransition, useCallback, useMemo, useState } from "react"
 import { toast } from "sonner"
 import { ConfirmActionDialog } from "@/components/confirm-action-dialog"
+import { FlowRunDialog } from "@/components/flows/flow-run-dialog"
 import { FlowTaskScheduler } from "@/components/tasks/flow-task-scheduler"
 import { BadgeStatus } from "@/components/badge-status"
 import { DataTable } from "@/components/data-table"
@@ -49,9 +50,11 @@ export function FlowsView() {
   const [createModalOpen, setCreateModalOpen] = useState(false)
   const [editModalOpen, setEditModalOpen] = useState(false)
   const [schedulerOpen, setSchedulerOpen] = useState(false)
+  const [runDialogOpen, setRunDialogOpen] = useState(false)
   const [flowToDelete, setFlowToDelete] = useState<Flujo | null>(null)
   const [editingFlow, setEditingFlow] = useState<Flujo | null>(null)
   const [schedulerFlow, setSchedulerFlow] = useState<Flujo | null>(null)
+  const [runFlow, setRunFlow] = useState<Flujo | null>(null)
   const [search, setSearch] = useState("")
   const [groupFilter, setGroupFilter] = useState("all")
   const [flowName, setFlowName] = useState("")
@@ -174,6 +177,11 @@ export function FlowsView() {
     setSchedulerOpen(true)
   }, [])
 
+  const openRunDialog = useCallback((flow: Flujo) => {
+    setRunFlow(flow)
+    setRunDialogOpen(true)
+  }, [])
+
   const deleteFlowAction = useCallback(async () => {
     if (!flowToDelete) return
     if (!tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", flowToDelete.groupId, "flujos.eliminar")) return
@@ -269,6 +277,11 @@ export function FlowsView() {
                   {tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", flow.groupId, "flujos.editar") && (
                     <DropdownMenuItem onClick={() => openEdit(flow)}>
                       Editar informacion
+                    </DropdownMenuItem>
+                  )}
+                  {tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", flow.groupId, "flujos.ejecutar") && (
+                    <DropdownMenuItem onClick={() => openRunDialog(flow)}>
+                      Ejecutar flujo
                     </DropdownMenuItem>
                   )}
                   {tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", flow.groupId, "flujos.crear") && (
@@ -418,6 +431,17 @@ export function FlowsView() {
         canCreate={schedulerFlow ? tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", schedulerFlow.groupId, "tareas.crear") : false}
         canEdit={schedulerFlow ? tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", schedulerFlow.groupId, "tareas.editar") : false}
         canDelete={schedulerFlow ? tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", schedulerFlow.groupId, "tareas.eliminar") : false}
+      />
+
+      <FlowRunDialog
+        flow={runFlow}
+        open={runDialogOpen}
+        onOpenChange={(open) => {
+          setRunDialogOpen(open)
+          if (!open) {
+            setRunFlow(null)
+          }
+        }}
       />
     </Panel>
   )

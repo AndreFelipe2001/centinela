@@ -1,6 +1,7 @@
 "use client"
 
-import { useCallback, useRef, useState } from "react"
+import { Pencil, Plus, Trash2, Upload } from "lucide-react"
+import { useCallback, useMemo, useRef, useState } from "react"
 import { ConfirmActionDialog } from "@/components/confirm-action-dialog"
 import { DataTable } from "@/components/data-table"
 import { ModalWrapper } from "@/components/modals/modal-wrapper"
@@ -11,7 +12,6 @@ import { SectionHeader } from "@/components/section-header"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Textarea } from "@/components/ui/textarea"
 import { useAsignaciones, useCreateResource, useDeleteResource, useGroups, usePerfiles, useResourcesPaginated, useUpdateResource } from "@/hooks/queries"
 import { tienePermisoGlobal } from "@/lib/permissions"
 import { RESOURCE_TYPES, getResourceType } from "@/lib/resource-types"
@@ -47,9 +47,11 @@ export function ResourcesView() {
   const [templateUrl, setTemplateUrl] = useState("")
   const [param, setParam] = useState("")
   const [values, setValues] = useState<string[]>([])
-  const [valuesPreview, setValuesPreview] = useState<string[]>([])
-  const [manualText, setManualText] = useState("")
   const [selectedGroupIds, setSelectedGroupIds] = useState<string[]>([])
+  const [valueSearch, setValueSearch] = useState("")
+  const [newValueText, setNewValueText] = useState("")
+  const [editingValueIdx, setEditingValueIdx] = useState<number | null>(null)
+  const [editingValueText, setEditingValueText] = useState("")
 
   const selectedType = getResourceType(type)
   const canManage = tienePermisoGlobal(asignaciones, perfiles, currentUserId ?? "", "recursos.editar")
@@ -62,9 +64,11 @@ export function ResourcesView() {
     setTemplateUrl("")
     setParam("")
     setValues([])
-    setValuesPreview([])
-    setManualText("")
     setSelectedGroupIds([])
+    setValueSearch("")
+    setNewValueText("")
+    setEditingValueIdx(null)
+    setEditingValueText("")
     setModalOpen(true)
   }, [])
 
@@ -76,13 +80,59 @@ export function ResourcesView() {
     setTemplateUrl(r.templateUrl ?? "")
     setParam(r.param ?? "")
     setValues(r.values)
-    setValuesPreview(r.values.slice(0, 20))
-    setManualText(r.values.join("\n"))
     setSelectedGroupIds(r.groupIds ?? [])
+    setValueSearch("")
+    setNewValueText("")
+    setEditingValueIdx(null)
+    setEditingValueText("")
     setModalOpen(true)
   }, [])
 
-  const parseFile = useCallback(async (file: File) => {
+  const filteredValues = useMemo(() => {
+    if (!valueSearch.trim()) return values
+    const q = valueSearch.toLowerCase()
+    return values.filter((v) => v.toLowerCase().includes(q))
+  }, [values, valueSearch])
+
+  const addValue = useCallback(() => {
+    const trimmed = newValueText.trim()
+    if (!trimmed) return
+    setValues((prev) => [...prev, trimmed])
+    setNewValueText("")
+  }, [newValueText])
+
+  const startEditValue = useCallback((idx: number) => {
+    setEditingValueIdx(idx)
+    setEditingValueText(values[idx])
+  }, [values])
+
+  const saveEditValue = useCallback(() => {
+    if (editingValueIdx === null) return
+    const trimmed = editingValueText.trim()
+    if (!trimmed) {
+      cancelEditValue()
+      return
+    }
+    setValues((prev) => {
+      const next = [...prev]
+      next[editingValueIdx!] = trimmed
+      return next
+    })
+    setEditingValueIdx(null)
+    setEditingValueText("")
+  }, [editingValueIdx, editingValueText])
+
+  const cancelEditValue = useCallback(() => {
+    setEditingValueIdx(null)
+    setEditingValueText("")
+  }, [])
+
+  const deleteValue = useCallback((idx: number) => {
+    setValues((prev) => prev.filter((_, i) => i !== idx))
+    if (editingValueIdx === idx) cancelEditValue()
+  }, [editingValueIdx, cancelEditValue])
+
+  const handleImportFile = useCallback(async (file: File) => {
     const ext = file.name.split(".").pop()?.toLowerCase()
 
     let parsed: string[] = []
@@ -105,18 +155,16 @@ export function ResourcesView() {
         .filter(Boolean)
     }
 
-    setValues(parsed)
-    setValuesPreview(parsed.slice(0, 20))
-    setManualText(parsed.join("\n"))
+    setValues((prev) => [...prev, ...parsed])
   }, [])
 
   const handleFileChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0]
-      if (file) parseFile(file)
+      if (file) handleImportFile(file)
       if (fileInputRef.current) fileInputRef.current.value = ""
     },
-    [parseFile],
+    [handleImportFile],
   )
 
   const toggleGroup = useCallback((groupId: string) => {
@@ -329,47 +377,92 @@ export function ResourcesView() {
           </div>
 
           <div className="grid gap-1.5">
-            <Label>Valores</Label>
-            <Textarea
-              value={manualText}
-              onChange={(e) => {
-                const lines = e.target.value.split("\n").map((l) => l.trim()).filter(Boolean)
-                setManualText(e.target.value)
-                setValues(lines)
-                setValuesPreview(lines.slice(0, 20))
-              }}
-              placeholder={selectedType?.valuePlaceholder ?? "Ingresa un valor por linea"}
-              className="min-h-24"
-            />
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-muted-foreground">O carga un archivo CSV o Excel (primera columna):</span>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".csv,.xlsx,.xls"
-                onChange={handleFileChange}
-                className="text-xs file:mr-2 file:cursor-pointer file:rounded-xl file:border-0 file:bg-primary/10 file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-primary hover:file:bg-primary/20"
+            <div className="flex items-center justify-between">
+              <Label>Valores ({values.length})</Label>
+              <label className="flex cursor-pointer items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+                <Upload className="size-3" />
+                Importar CSV/Excel
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".csv,.xlsx,.xls"
+                  onChange={handleFileChange}
+                  className="hidden"
+                />
+              </label>
+            </div>
+
+            <div className="flex gap-2">
+              <Input
+                value={newValueText}
+                onChange={(e) => setNewValueText(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter") addValue() }}
+                placeholder={selectedType?.valuePlaceholder ?? "Nuevo valor..."}
+                className="h-8 text-sm"
               />
+              <Button size="sm" variant="outline" onClick={addValue} disabled={!newValueText.trim()}>
+                <Plus className="size-3.5" />
+              </Button>
+            </div>
+
+            {values.length > 1 && (
+              <div className="relative">
+                <SearchInput value={valueSearch} onChange={(v) => setValueSearch(v)} placeholder="Filtrar valores..." />
+              </div>
+            )}
+
+            <div className="max-h-48 overflow-y-auto rounded-xl border border-border bg-muted/30">
+              {filteredValues.length === 0 ? (
+                <p className="p-3 text-center text-sm text-muted-foreground">
+                  {valueSearch ? "Sin resultados" : "Agrega el primer valor"}
+                </p>
+              ) : (
+                filteredValues.map((v, i) => {
+                  const realIdx = values.indexOf(v)
+                  const isEditing = editingValueIdx === realIdx
+                  return (
+                    <div
+                      key={`${realIdx}-${v}`}
+                      className="group flex items-center gap-2 border-b border-border/50 px-3 py-1.5 text-sm last:border-0 hover:bg-muted/50"
+                    >
+                      {isEditing ? (
+                        <Input
+                          value={editingValueText}
+                          onChange={(e) => setEditingValueText(e.target.value)}
+                          onKeyDown={(e) => { if (e.key === "Enter") saveEditValue(); if (e.key === "Escape") cancelEditValue() }}
+                          className="h-7 text-sm"
+                          autoFocus
+                        />
+                      ) : (
+                        <span className="min-w-0 flex-1 truncate font-mono text-foreground">{v}</span>
+                      )}
+                      <div className="flex shrink-0 items-center gap-0.5 opacity-0 group-hover:opacity-100">
+                        {isEditing ? (
+                          <>
+                            <Button size="icon-xs" variant="ghost" onClick={saveEditValue} aria-label="Guardar">
+                              <svg className="size-3.5 text-green-600" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>
+                            </Button>
+                            <Button size="icon-xs" variant="ghost" onClick={cancelEditValue} aria-label="Cancelar">
+                              <svg className="size-3.5 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+                            </Button>
+                          </>
+                        ) : (
+                          <>
+                            <Button size="icon-xs" variant="ghost" onClick={() => startEditValue(realIdx)} aria-label="Editar valor">
+                              <Pencil className="size-3 text-muted-foreground" />
+                            </Button>
+                            <Button size="icon-xs" variant="ghost" onClick={() => deleteValue(realIdx)} aria-label="Eliminar valor">
+                              <Trash2 className="size-3 text-destructive" />
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  )
+                })
+              )}
             </div>
           </div>
-
-          {valuesPreview.length > 0 && (
-            <div className="rounded-xl border border-border bg-muted p-3">
-              <strong className="mb-1 block text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                Vista previa ({values.length} valor(es))
-              </strong>
-              <div className="max-h-32 overflow-y-auto">
-                {valuesPreview.map((v, i) => (
-                  <div key={i} className="truncate py-0.5 text-sm font-mono text-foreground">
-                    {v}
-                  </div>
-                ))}
-                {values.length > 20 && (
-                  <div className="pt-1 text-xs text-muted-foreground">... y {values.length - 20} mas</div>
-                )}
-              </div>
-            </div>
-          )}
 
           <Button className="w-full" onClick={saveResource} disabled={!name.trim() || values.length === 0}>
             {editId ? "Guardar cambios" : "Crear recurso"}

@@ -44,9 +44,9 @@ async function getAuthorizedFlow(userId: string, flowId: string, permiso: string
   return flow
 }
 
-export async function listFlowsAction() {
+export async function listFlowsAction(params?: { page?: number; pageSize?: number; search?: string }) {
   await requireActionUser()
-  return listFlowsService()
+  return listFlowsService(params)
 }
 
 export async function getFlowAction(id: string) {

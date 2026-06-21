@@ -11,7 +11,9 @@ import { FlowTaskScheduler } from "@/components/tasks/flow-task-scheduler"
 import { BadgeStatus } from "@/components/badge-status"
 import { DataTable } from "@/components/data-table"
 import { ModalWrapper } from "@/components/modals/modal-wrapper"
+import { PaginationBar } from "@/components/pagination-bar"
 import { Panel } from "@/components/panel"
+import { SearchInput } from "@/components/search-input"
 import { SectionHeader } from "@/components/section-header"
 import { Button } from "@/components/ui/button"
 import {
@@ -34,6 +36,7 @@ import {
   useUpdateFlow,
 } from "@/hooks/queries"
 import { groupName, gruposConPermiso, puedeCrearFlujo, tienePermisoEnGrupo } from "@/lib/permissions"
+import { DEFAULT_PAGE_SIZE } from "@/lib/pagination"
 import type { Flujo } from "@/lib/store"
 import { useStore } from "@/lib/store"
 
@@ -57,6 +60,8 @@ export function FlowsView() {
   const [runFlow, setRunFlow] = useState<Flujo | null>(null)
   const [search, setSearch] = useState("")
   const [groupFilter, setGroupFilter] = useState("all")
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const [flowName, setFlowName] = useState("")
   const [flowGroup, setFlowGroup] = useState("")
   const [flowType, setFlowType] = useState("ETL")
@@ -70,11 +75,18 @@ export function FlowsView() {
   const filteredFlows = useMemo(() => {
     return flows.filter((flow) => {
       if (!grupoIdsVer.includes(flow.groupId)) return false
-
       const haystack = `${flow.name} ${groupName(groups, flow.groupId)} ${flow.status} ${flow.type}`.toLowerCase()
       return haystack.includes(search.toLowerCase()) && (groupFilter === "all" || flow.groupId === groupFilter)
     })
   }, [flows, grupoIdsVer, search, groupFilter, groups])
+
+  const total = filteredFlows.length
+  const totalPages = Math.max(1, Math.ceil(total / pageSize))
+  const safePage = Math.min(page, totalPages)
+  const paginatedFlows = useMemo(() => {
+    const start = (safePage - 1) * pageSize
+    return filteredFlows.slice(start, start + pageSize)
+  }, [filteredFlows, safePage, pageSize])
 
   const openCreate = useCallback(() => {
     setEditingFlow(null)
@@ -199,6 +211,11 @@ export function FlowsView() {
     }
   }, [flowToDelete, currentUserId, asignaciones, perfiles, deleteFlow])
 
+  const handleSearch = useCallback((value: string) => {
+    setSearch(value)
+    setPage(1)
+  }, [])
+
   return (
     <Panel>
       <SectionHeader
@@ -208,11 +225,7 @@ export function FlowsView() {
       />
 
       <div className="mb-3 grid grid-cols-[1fr_240px] gap-2.5 max-sm:grid-cols-1">
-        <Input
-          placeholder="Buscar por nombre, grupo o estado..."
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-        />
+        <SearchInput value={search} onChange={handleSearch} placeholder="Buscar por nombre, grupo o estado..." />
         <NativeSelect value={groupFilter} onChange={(event) => setGroupFilter(event.target.value)}>
           <option value="all">Todos los grupos</option>
           {groups.filter((group) => grupoIdsVer.includes(group.id)).map((group) => (
@@ -307,9 +320,18 @@ export function FlowsView() {
             ),
           },
         ]}
-        data={filteredFlows}
+        data={paginatedFlows}
         emptyMessage="No hay flujos registrados."
         minWidth="620px"
+      />
+
+      <PaginationBar
+        page={safePage}
+        totalPages={totalPages}
+        total={total}
+        pageSize={pageSize}
+        onPageChange={setPage}
+        onPageSizeChange={(s) => { setPageSize(s); setPage(1) }}
       />
 
       <ModalWrapper open={createModalOpen} onClose={() => setCreateModalOpen(false)} title="Crear flujo" size="default">

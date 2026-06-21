@@ -18,10 +18,14 @@ export const ALL_PERMISOS: Permiso[] = [
   { id: "tareas.eliminar", label: "Eliminar tareas", desc: "Eliminar tareas programadas" },
   { id: "ejecuciones.ver", label: "Ver ejecuciones", desc: "Consultar historial de ejecuciones" },
   { id: "ejecuciones.limpiar", label: "Limpiar ejecuciones", desc: "Borrar historial de ejecuciones" },
+  { id: "recursos.ver", label: "Ver recursos", desc: "Visualizar listas de recursos" },
+  { id: "recursos.editar", label: "Editar recursos", desc: "Crear, modificar y eliminar recursos" },
 
   { id: "sistema.usuarios", label: "Administrar usuarios", desc: "Crear, editar y eliminar usuarios" },
   { id: "sistema.perfiles", label: "Administrar perfiles", desc: "Crear, editar y eliminar perfiles" },
   { id: "sistema.asignaciones", label: "Administrar asignaciones", desc: "Asignar usuarios a grupos con perfiles" },
+
+  { id: "admin.settings", label: "Configuracion general", desc: "Modificar configuracion global del sistema" },
 ]
 
 export const DEFAULT_IDS = {

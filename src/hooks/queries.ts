@@ -1,11 +1,13 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import type {
   Asignacion,
+  EmailConfig,
   Flujo,
   FlujoVersion,
   Grupo,
   Log,
   Perfil,
+  Resource,
   Tarea,
   Usuario,
 } from "@/lib/store"
@@ -25,6 +27,8 @@ import {
   updateFlowAction,
   updateFlowConfigAction,
 } from "@/actions/flow-actions"
+import type { PaginatedResponse } from "@/lib/pagination"
+import { buildQueryString } from "@/lib/pagination"
 
 type QueryHookOptions = {
   enabled?: boolean
@@ -54,11 +58,20 @@ async function api<T = unknown>(url: string, options?: RequestInit): Promise<T> 
   return res.json()
 }
 
+const ALL_PAGE_SIZE = 10000
+
 // --- Groups ---
 export const groupKeys = { all: ["groups"] as const }
 
 export function useGroups() {
-  return useQuery<Grupo[]>({ queryKey: groupKeys.all, queryFn: () => listGroupsAction() })
+  return useQuery<Grupo[]>({ queryKey: groupKeys.all, queryFn: () => listGroupsAction() as Promise<Grupo[]> })
+}
+
+export function useGroupsPaginated(page: number, pageSize: number, search: string) {
+  return useQuery<PaginatedResponse<Grupo>>({
+    queryKey: [...groupKeys.all, "paginated", { page, pageSize, search }],
+    queryFn: () => listGroupsAction({ page, pageSize, search }) as Promise<PaginatedResponse<Grupo>>,
+  })
 }
 
 export function useCreateGroup() {
@@ -104,7 +117,14 @@ export const flowKeys = {
 }
 
 export function useFlows() {
-  return useQuery<Flujo[]>({ queryKey: flowKeys.all, queryFn: () => listFlowsAction() })
+  return useQuery<Flujo[]>({ queryKey: flowKeys.all, queryFn: () => listFlowsAction() as Promise<Flujo[]> })
+}
+
+export function useFlowsPaginated(page: number, pageSize: number, search: string) {
+  return useQuery<PaginatedResponse<Flujo>>({
+    queryKey: [...flowKeys.all, "paginated", { page, pageSize, search }],
+    queryFn: () => listFlowsAction({ page, pageSize, search }) as Promise<PaginatedResponse<Flujo>>,
+  })
 }
 
 export function useFlow(id: string) {
@@ -208,7 +228,20 @@ export function useDeleteFlow() {
 export const taskKeys = { all: ["tasks"] as const }
 
 export function useTasks() {
-  return useQuery<Tarea[]>({ queryKey: taskKeys.all, queryFn: () => api("/api/tasks") })
+  return useQuery<Tarea[]>({
+    queryKey: taskKeys.all,
+    queryFn: async () => {
+      const res = await api<PaginatedResponse<Tarea>>(`/api/tasks?${buildQueryString({ page: 1, pageSize: ALL_PAGE_SIZE })}`)
+      return res.data
+    },
+  })
+}
+
+export function useTasksPaginated(page: number, pageSize: number, search: string) {
+  return useQuery<PaginatedResponse<Tarea>>({
+    queryKey: [...taskKeys.all, "paginated", { page, pageSize, search }],
+    queryFn: () => api(`/api/tasks?${buildQueryString({ page, pageSize, search })}`),
+  })
 }
 
 export function useCreateTask() {
@@ -246,7 +279,20 @@ export function useLaunchFlowRun() {
 export const logKeys = { all: ["logs"] as const }
 
 export function useLogs() {
-  return useQuery<Log[]>({ queryKey: logKeys.all, queryFn: () => api("/api/logs") })
+  return useQuery<Log[]>({
+    queryKey: logKeys.all,
+    queryFn: async () => {
+      const res = await api<PaginatedResponse<Log>>(`/api/logs?${buildQueryString({ page: 1, pageSize: ALL_PAGE_SIZE })}`)
+      return res.data
+    },
+  })
+}
+
+export function useLogsPaginated(page: number, pageSize: number, search: string) {
+  return useQuery<PaginatedResponse<Log>>({
+    queryKey: [...logKeys.all, "paginated", { page, pageSize, search }],
+    queryFn: () => api(`/api/logs?${buildQueryString({ page, pageSize, search })}`),
+  })
 }
 
 export function useCreateLog() {
@@ -269,7 +315,20 @@ export function useClearLogs() {
 export const usuarioKeys = { all: ["usuarios"] as const }
 
 export function useUsuarios() {
-  return useQuery<Usuario[]>({ queryKey: usuarioKeys.all, queryFn: () => api("/api/usuarios") })
+  return useQuery<Usuario[]>({
+    queryKey: usuarioKeys.all,
+    queryFn: async () => {
+      const res = await api<PaginatedResponse<Usuario>>(`/api/usuarios?${buildQueryString({ page: 1, pageSize: ALL_PAGE_SIZE })}`)
+      return res.data
+    },
+  })
+}
+
+export function useUsuariosPaginated(page: number, pageSize: number, search: string) {
+  return useQuery<PaginatedResponse<Usuario>>({
+    queryKey: [...usuarioKeys.all, "paginated", { page, pageSize, search }],
+    queryFn: () => api(`/api/usuarios?${buildQueryString({ page, pageSize, search })}`),
+  })
 }
 
 export function useCreateUsuario() {
@@ -304,8 +363,18 @@ export const perfilKeys = { all: ["perfiles"] as const }
 export function usePerfiles(options?: QueryHookOptions) {
   return useQuery<Perfil[]>({
     queryKey: perfilKeys.all,
-    queryFn: () => api("/api/perfiles"),
+    queryFn: async () => {
+      const res = await api<PaginatedResponse<Perfil>>(`/api/perfiles?${buildQueryString({ page: 1, pageSize: ALL_PAGE_SIZE })}`)
+      return res.data
+    },
     enabled: options?.enabled ?? true,
+  })
+}
+
+export function usePerfilesPaginated(page: number, pageSize: number, search: string) {
+  return useQuery<PaginatedResponse<Perfil>>({
+    queryKey: [...perfilKeys.all, "paginated", { page, pageSize, search }],
+    queryFn: () => api(`/api/perfiles?${buildQueryString({ page, pageSize, search })}`),
   })
 }
 
@@ -339,8 +408,18 @@ export const asignacionKeys = { all: ["asignaciones"] as const }
 export function useAsignaciones(options?: QueryHookOptions) {
   return useQuery<Asignacion[]>({
     queryKey: asignacionKeys.all,
-    queryFn: () => api("/api/asignaciones"),
+    queryFn: async () => {
+      const res = await api<PaginatedResponse<Asignacion>>(`/api/asignaciones?${buildQueryString({ page: 1, pageSize: ALL_PAGE_SIZE })}`)
+      return res.data
+    },
     enabled: options?.enabled ?? true,
+  })
+}
+
+export function useAsignacionesPaginated(page: number, pageSize: number) {
+  return useQuery<PaginatedResponse<Asignacion>>({
+    queryKey: [...asignacionKeys.all, "paginated", { page, pageSize }],
+    queryFn: () => api(`/api/asignaciones?${buildQueryString({ page, pageSize })}`),
   })
 }
 
@@ -358,6 +437,79 @@ export function useDeleteAsignacion() {
   return useMutation({
     mutationFn: (id: string) => api(`/api/asignaciones/${id}`, { method: "DELETE" }),
     onSuccess: () => qc.invalidateQueries({ queryKey: asignacionKeys.all }),
+  })
+}
+
+// --- Resources ---
+export const resourceKeys = { all: ["resources"] as const, detail: (id: string) => ["resources", id] as const }
+
+export function useResources() {
+  return useQuery<Resource[]>({
+    queryKey: resourceKeys.all,
+    queryFn: async () => {
+      const res = await api<PaginatedResponse<Resource>>(`/api/resources?${buildQueryString({ page: 1, pageSize: ALL_PAGE_SIZE })}`)
+      return res.data
+    },
+  })
+}
+
+export function useResourcesPaginated(page: number, pageSize: number, search: string) {
+  return useQuery<PaginatedResponse<Resource>>({
+    queryKey: [...resourceKeys.all, "paginated", { page, pageSize, search }],
+    queryFn: () => api(`/api/resources?${buildQueryString({ page, pageSize, search })}`),
+  })
+}
+
+export function useResource(id: string) {
+  return useQuery<Resource>({
+    queryKey: resourceKeys.detail(id),
+    queryFn: () => api(`/api/resources/${id}`),
+    enabled: Boolean(id),
+  })
+}
+
+export function useCreateResource() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (data: { name: string; description?: string; type: string; templateUrl?: string; param?: string; values?: string[] }) =>
+      api<Resource>("/api/resources", { method: "POST", body: JSON.stringify(data) }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: resourceKeys.all }),
+  })
+}
+
+export function useUpdateResource() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, ...data }: { id: string; name?: string; description?: string; type?: string; templateUrl?: string; param?: string; values?: string[] }) =>
+      api<Resource>(`/api/resources/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: resourceKeys.all }),
+  })
+}
+
+export function useDeleteResource() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api(`/api/resources/${id}`, { method: "DELETE" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: resourceKeys.all }),
+  })
+}
+
+// --- Admin / System Settings ---
+export const settingKeys = { all: ["settings"] as const }
+
+export function useSystemSettings() {
+  return useQuery<EmailConfig>({
+    queryKey: settingKeys.all,
+    queryFn: () => api("/api/admin/settings"),
+  })
+}
+
+export function useUpdateSystemSettings() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (data: EmailConfig) =>
+      api("/api/admin/settings", { method: "PUT", body: JSON.stringify(data) }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: settingKeys.all }),
   })
 }
 

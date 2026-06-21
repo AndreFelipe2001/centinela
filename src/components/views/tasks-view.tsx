@@ -6,7 +6,9 @@ import { toast } from "sonner"
 import { BadgeStatus } from "@/components/badge-status"
 import { DataTable } from "@/components/data-table"
 import { ModalWrapper } from "@/components/modals/modal-wrapper"
+import { PaginationBar } from "@/components/pagination-bar"
 import { Panel } from "@/components/panel"
+import { SearchInput } from "@/components/search-input"
 import { SectionHeader } from "@/components/section-header"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -30,6 +32,7 @@ import {
 } from "@/hooks/queries"
 import { groupName, gruposConPermiso, puedeCrearTarea, tienePermisoEnGrupo } from "@/lib/permissions"
 import { CRON_PRESETS, findCronPresetByCron, isValidCronExpression } from "@/lib/task-schedules"
+import { DEFAULT_PAGE_SIZE } from "@/lib/pagination"
 import { useStore, type Tarea } from "@/lib/store"
 
 export function TasksView() {
@@ -47,6 +50,9 @@ export function TasksView() {
   const [taskCronExpression, setTaskCronExpression] = useState(CRON_PRESETS[0]?.cron ?? "")
   const [taskStatus, setTaskStatus] = useState("Activa")
   const [taskNotes, setTaskNotes] = useState("")
+  const [search, setSearch] = useState("")
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
 
   const groups = useGroups()
   const { data: groupsData = [] } = groups
@@ -62,6 +68,29 @@ export function TasksView() {
       return flow && grupoIds.includes(flow.groupId)
     })
   }, [tasks, flows, grupoIds])
+
+  const searchedTasks = useMemo(() => {
+    if (!search.trim()) return visibleTasks
+    const q = search.toLowerCase()
+    return visibleTasks.filter((task) => {
+      const flow = flows.find((f) => f.id === task.flowId)
+      return (
+        task.frequency.toLowerCase().includes(q) ||
+        task.status.toLowerCase().includes(q) ||
+        task.notes.toLowerCase().includes(q) ||
+        task.time.toLowerCase().includes(q) ||
+        (flow?.name ?? "").toLowerCase().includes(q)
+      )
+    })
+  }, [visibleTasks, search, flows])
+
+  const total = searchedTasks.length
+  const totalPages = Math.max(1, Math.ceil(total / pageSize))
+  const safePage = Math.min(page, totalPages)
+  const paginatedTasks = useMemo(() => {
+    const start = (safePage - 1) * pageSize
+    return searchedTasks.slice(start, start + pageSize)
+  }, [searchedTasks, safePage, pageSize])
 
   const tareaGrupoIdStrings = tareaGrupoIds.map((group) => group.id)
 
@@ -141,6 +170,11 @@ export function TasksView() {
   const availableFlows = flows.filter((flow) => tareaGrupoIdStrings.includes(flow.groupId))
   const selectedPreset = CRON_PRESETS.find((preset) => preset.id === taskPreset)
 
+  const handleSearch = useCallback((value: string) => {
+    setSearch(value)
+    setPage(1)
+  }, [])
+
   return (
     <Panel>
       <SectionHeader
@@ -148,6 +182,10 @@ export function TasksView() {
         description="Programa la ejecucion de flujos con presets cron, expresiones personalizadas y estado operativo."
         action={puedeCrearTarea(groupsData, asignaciones, perfiles, currentUserId) && <Button size="sm" onClick={openCreate}>Nueva tarea</Button>}
       />
+
+      <div className="mb-3">
+        <SearchInput value={search} onChange={handleSearch} placeholder="Buscar por flujo, frecuencia, estado..." />
+      </div>
 
       <DataTable
         columns={[
@@ -206,9 +244,18 @@ export function TasksView() {
             },
           },
         ]}
-        data={visibleTasks}
+        data={paginatedTasks}
         emptyMessage="No hay tareas programadas."
         minWidth="720px"
+      />
+
+      <PaginationBar
+        page={safePage}
+        totalPages={totalPages}
+        total={total}
+        pageSize={pageSize}
+        onPageChange={setPage}
+        onPageSizeChange={(s) => { setPageSize(s); setPage(1) }}
       />
 
       <ModalWrapper open={modalOpen} onClose={() => setModalOpen(false)} title="Crear tarea programada" size="default">

@@ -148,6 +148,27 @@ model VerificationToken {
   @@map("verification_tokens")
 }
 
+model Resource {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name        String
+  description String   @default("")
+  type        String
+  templateUrl String?  @map("template_url")
+  param       String?
+  values      String[]
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("resources")
+}
+
+model SystemSetting {
+  id    String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  key   String @unique
+  value String
+
+  @@map("system_settings")
+}
+
 model Authenticator {
   credentialID         String  @unique
   userId               String  @db.Uuid

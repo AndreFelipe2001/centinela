@@ -17,9 +17,9 @@ function assertValidGroupPayload(data: GroupPayload) {
   }
 }
 
-export async function listGroupsAction() {
+export async function listGroupsAction(params?: { page?: number; pageSize?: number; search?: string }) {
   await requireActionUser()
-  return listGroupsService()
+  return listGroupsService(params)
 }
 
 export async function createGroupAction(data: GroupPayload) {

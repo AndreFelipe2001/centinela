@@ -68,12 +68,37 @@ function getFlowVersionDelegate() {
   return client.flowConfigVersion
 }
 
-export async function listFlowsService() {
-  const flows = await prisma.flow.findMany({
-    orderBy: { createdAt: "desc" },
-  })
+export async function listFlowsService(params?: { page?: number; pageSize?: number; search?: string }) {
+  if (!params) {
+    const flows = await prisma.flow.findMany({ orderBy: { createdAt: "desc" } })
+    return flows.map(toFlowDto)
+  }
 
-  return flows.map(toFlowDto)
+  const page = Math.max(1, params.page ?? 1)
+  const pageSize = Math.min(100, Math.max(1, params.pageSize ?? 20))
+  const search = params.search || ""
+
+  const where: Record<string, unknown> = {}
+  if (search) {
+    where.OR = [
+      { name: { contains: search, mode: "insensitive" } },
+      { description: { contains: search, mode: "insensitive" } },
+      { type: { contains: search, mode: "insensitive" } },
+      { status: { contains: search, mode: "insensitive" } },
+    ]
+  }
+
+  const [flows, total] = await Promise.all([
+    prisma.flow.findMany({
+      where,
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+      orderBy: { createdAt: "desc" },
+    }),
+    prisma.flow.count({ where }),
+  ])
+
+  return { data: flows.map(toFlowDto), total, page, pageSize, totalPages: Math.ceil(total / pageSize) }
 }
 
 export async function getFlowService(id: string) {

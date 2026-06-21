@@ -1,20 +1,26 @@
 "use client"
 
-import { useCallback, useMemo, useState } from "react"
+import { useCallback, useState } from "react"
 import { ConfirmActionDialog } from "@/components/confirm-action-dialog"
 import { BadgeStatus } from "@/components/badge-status"
 import { DataTable } from "@/components/data-table"
+import { PaginationBar } from "@/components/pagination-bar"
 import { Panel } from "@/components/panel"
+import { SearchInput } from "@/components/search-input"
 import { SectionHeader } from "@/components/section-header"
 import { Button } from "@/components/ui/button"
-import { useAsignaciones, useClearLogs, useLogs, usePerfiles } from "@/hooks/queries"
+import { useAsignaciones, useClearLogs, useLogsPaginated, usePerfiles } from "@/hooks/queries"
 import { tienePermisoGlobal } from "@/lib/permissions"
+import { DEFAULT_PAGE_SIZE } from "@/lib/pagination"
 import type { Log } from "@/lib/store"
 import { useStore } from "@/lib/store"
 
 export function LogsView() {
   const { currentUserId } = useStore()
-  const { data: logs = [] } = useLogs()
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
+  const [search, setSearch] = useState("")
+  const { data: paginated, isLoading } = useLogsPaginated(page, pageSize, search)
   const { data: asignaciones = [] } = useAsignaciones()
   const { data: perfiles = [] } = usePerfiles()
   const clearLogs = useClearLogs()
@@ -23,14 +29,21 @@ export function LogsView() {
   const canView = tienePermisoGlobal(asignaciones, perfiles, currentUserId ?? "", "ejecuciones.ver")
   const canClear = tienePermisoGlobal(asignaciones, perfiles, currentUserId ?? "", "ejecuciones.limpiar")
 
-  const displayLogs = useMemo(() => {
-    return canView ? logs.slice().reverse() : []
-  }, [logs, canView])
+  const logs = paginated?.data ?? []
+  const total = paginated?.total ?? 0
+  const totalPages = paginated?.totalPages ?? 0
+
+  const displayLogs = canView ? logs : []
 
   const clearLogsAction = useCallback(() => {
     clearLogs.mutate()
     setConfirmOpen(false)
   }, [clearLogs])
+
+  const handleSearch = useCallback((value: string) => {
+    setSearch(value)
+    setPage(1)
+  }, [])
 
   return (
     <Panel>
@@ -38,7 +51,7 @@ export function LogsView() {
         title="Historial de ejecuciones"
         description="Resultado de pruebas y ejecuciones simuladas."
         action={
-          canClear && displayLogs.length > 0 ? (
+          canClear && total > 0 ? (
             <Button
               variant="outline"
               size="sm"
@@ -50,6 +63,10 @@ export function LogsView() {
           ) : undefined
         }
       />
+
+      <div className="mb-3">
+        <SearchInput value={search} onChange={handleSearch} placeholder="Buscar por flujo, mensaje, modo..." />
+      </div>
 
       <DataTable
         columns={[
@@ -80,8 +97,17 @@ export function LogsView() {
           },
         ]}
         data={displayLogs}
-        emptyMessage="No hay ejecuciones registradas."
+        emptyMessage={isLoading ? "Cargando..." : "No hay ejecuciones registradas."}
         minWidth="620px"
+      />
+
+      <PaginationBar
+        page={page}
+        totalPages={totalPages}
+        total={total}
+        pageSize={pageSize}
+        onPageChange={setPage}
+        onPageSizeChange={(s) => { setPageSize(s); setPage(1) }}
       />
 
       <ConfirmActionDialog

@@ -7,8 +7,34 @@ export type GroupPayload = {
   description?: string
 }
 
-export async function listGroupsService() {
-  return prisma.grupo.findMany({ orderBy: { name: "asc" } })
+export async function listGroupsService(params?: { page?: number; pageSize?: number; search?: string }) {
+  if (!params) {
+    return prisma.grupo.findMany({ orderBy: { name: "asc" } })
+  }
+
+  const page = Math.max(1, params.page ?? 1)
+  const pageSize = Math.min(100, Math.max(1, params.pageSize ?? 20))
+  const search = params.search || ""
+
+  const where: Record<string, unknown> = {}
+  if (search) {
+    where.OR = [
+      { name: { contains: search, mode: "insensitive" } },
+      { description: { contains: search, mode: "insensitive" } },
+    ]
+  }
+
+  const [data, total] = await Promise.all([
+    prisma.grupo.findMany({
+      where,
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+      orderBy: { name: "asc" },
+    }),
+    prisma.grupo.count({ where }),
+  ])
+
+  return { data, total, page, pageSize, totalPages: Math.ceil(total / pageSize) }
 }
 
 export async function createGroupService(data: GroupPayload) {

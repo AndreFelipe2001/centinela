@@ -7,8 +7,10 @@ import { signOut, useSession } from "next-auth/react"
 import {
   Activity,
   Calendar,
+  Database,
   GitBranch,
   LayoutDashboard,
+  Mail,
   Settings,
   Users,
 } from "lucide-react"
@@ -36,12 +38,14 @@ const navSections: { section: string; items: NavItem[] }[] = [
       { href: "/flows", label: "Flujos", icon: GitBranch, permiso: null },
       { href: "/tasks", label: "Programacion", icon: Calendar, permiso: null },
       { href: "/logs", label: "Ejecuciones", icon: Activity, permiso: "ejecuciones.ver" },
+      { href: "/resources", label: "Recursos", icon: Database, permiso: "recursos.ver" },
     ],
   },
 
   {
-    section: "Compartimentacion",
+    section: "ADMINISTRACION",
     items: [
+      { href: "/admin/general", label: "General", icon: Mail, permiso: "admin.settings" },
       { href: "/usuarios", label: "Usuarios", icon: Users, permiso: "sistema.usuarios" },
       { href: "/perfiles", label: "Perfiles", icon: Settings, permiso: "sistema.perfiles" },
       { href: "/groups", label: "Grupos", icon: Users, permiso: null },
@@ -151,9 +155,9 @@ function AppShell({ children }: { children: React.ReactNode }) {
         </nav>
 
         <div className="mt-auto rounded-2xl border border-white/10 bg-white/5 p-4">
-          <p className="mb-1 text-xs text-sidebar-foreground/70">Compartimentacion</p>
+          <p className="mb-1 text-xs text-sidebar-foreground/70">Centinela v1.0.0</p>
           <strong className="text-xs font-semibold">
-            Usuarios con perfiles de permisos asignados a grupos.
+            Sistema de gestion de flujos automatizados.
           </strong>
         </div>
       </aside>

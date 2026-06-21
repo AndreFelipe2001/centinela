@@ -7,6 +7,7 @@ import { ensureSystemInitialized } from "@/lib/system-init"
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   adapter: PrismaAdapter(prisma),
+  trustHost: true,
   providers: [
     Credentials({
       name: "credentials",

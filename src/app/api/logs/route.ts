@@ -2,12 +2,36 @@ import { NextResponse } from "next/server"
 import { requireSession } from "@/lib/auth-guard"
 import { prisma } from "@/lib/prisma"
 
-export async function GET() {
+export async function GET(req: Request) {
   const { response } = await requireSession()
   if (response) return response
 
-  const logs = await prisma.log.findMany({ orderBy: { id: "desc" } })
-  return NextResponse.json(logs)
+  const { searchParams } = new URL(req.url)
+  const page = Math.max(1, Number(searchParams.get("page")) || 1)
+  const pageSize = Math.min(100, Math.max(1, Number(searchParams.get("pageSize")) || 20))
+  const search = searchParams.get("search") || ""
+
+  const where: Record<string, unknown> = {}
+  if (search) {
+    where.OR = [
+      { flowName: { contains: search, mode: "insensitive" } },
+      { message: { contains: search, mode: "insensitive" } },
+      { result: { contains: search, mode: "insensitive" } },
+      { mode: { contains: search, mode: "insensitive" } },
+    ]
+  }
+
+  const [data, total] = await Promise.all([
+    prisma.log.findMany({
+      where,
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+      orderBy: { id: "desc" },
+    }),
+    prisma.log.count({ where }),
+  ])
+
+  return NextResponse.json({ data, total, page, pageSize, totalPages: Math.ceil(total / pageSize) })
 }
 
 export async function POST(req: Request) {

@@ -23,6 +23,26 @@ export type Log = { id: string; flowId: string; flowName: string; mode: string; 
 export type Usuario = { id: string; nombre: string; email: string }
 export type Perfil = { id: string; nombre: string; permisos: string[] }
 export type Asignacion = { id: string; usuarioId: string; grupoId: string; perfilId: string }
+export type SystemSetting = { id: string; key: string; value: string }
+export type Resource = {
+  id: string
+  name: string
+  description: string
+  type: string
+  templateUrl: string | null
+  param: string | null
+  values: string[]
+  createdAt: string
+}
+export type EmailConfig = {
+  smtpHost: string
+  smtpPort: number
+  smtpUser: string
+  smtpPass: string
+  fromEmail: string
+  fromName: string
+  secure: boolean
+}
 type StoreContextType = {
   currentUserId: string | null
   setCurrentUser: (id: string | null) => void

@@ -29,6 +29,7 @@ model Grupo {
   description  String       @default("")
   asignaciones Asignacion[]
   flows        Flow[]
+  resources    Resource[] @relation("ResourceToGroup")
 
   @@map("groups")
 }
@@ -157,6 +158,7 @@ model Resource {
   param       String?
   values      String[]
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  groups      Grupo[]  @relation("ResourceToGroup")
 
   @@map("resources")
 }

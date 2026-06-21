@@ -8,12 +8,15 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 
   const { id } = await params
 
-  const resource = await prisma.resource.findUnique({ where: { id } })
+  const resource = await prisma.resource.findUnique({
+    where: { id },
+    include: { groups: { select: { id: true } } },
+  })
   if (!resource) {
     return NextResponse.json({ error: "Recurso no encontrado" }, { status: 404 })
   }
 
-  return NextResponse.json(resource)
+  return NextResponse.json({ ...resource, groupIds: resource.groups.map((g) => g.id) })
 }
 
 export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -37,8 +40,18 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   }
   if (body.values !== undefined) data.values = body.values
 
-  const resource = await prisma.resource.update({ where: { id }, data })
-  return NextResponse.json(resource)
+  const resource = await prisma.resource.update({
+    where: { id },
+    data: {
+      ...data,
+      groups: body.groupIds !== undefined
+        ? { set: body.groupIds.map((gid: string) => ({ id: gid })) }
+        : undefined,
+    },
+    include: { groups: { select: { id: true } } },
+  })
+
+  return NextResponse.json({ ...resource, groupIds: resource.groups.map((g) => g.id) })
 }
 
 export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {

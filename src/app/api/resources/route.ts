@@ -26,18 +26,24 @@ export async function GET(req: Request) {
       skip: (page - 1) * pageSize,
       take: pageSize,
       orderBy: { createdAt: "desc" },
+      include: { groups: { select: { id: true } } },
     }),
     prisma.resource.count({ where }),
   ])
 
-  return NextResponse.json({ data, total, page, pageSize, totalPages: Math.ceil(total / pageSize) })
+  const mapped = data.map((r) => ({
+    ...r,
+    groupIds: r.groups.map((g) => g.id),
+  }))
+
+  return NextResponse.json({ data: mapped, total, page, pageSize, totalPages: Math.ceil(total / pageSize) })
 }
 
 export async function POST(req: Request) {
   const { response } = await requireSession()
   if (response) return response
 
-  const { name, description, type, templateUrl, param, values } = await req.json()
+  const { name, description, type, templateUrl, param, values, groupIds } = await req.json()
 
   const resource = await prisma.resource.create({
     data: {
@@ -47,8 +53,10 @@ export async function POST(req: Request) {
       templateUrl: type === "template" ? templateUrl : null,
       param: type === "template" ? param : null,
       values: values ?? [],
+      groups: { connect: (groupIds ?? []).map((id: string) => ({ id })) },
     },
+    include: { groups: { select: { id: true } } },
   })
 
-  return NextResponse.json(resource, { status: 201 })
+  return NextResponse.json({ ...resource, groupIds: resource.groups.map((g) => g.id) }, { status: 201 })
 }

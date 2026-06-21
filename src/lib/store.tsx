@@ -32,6 +32,7 @@ export type Resource = {
   templateUrl: string | null
   param: string | null
   values: string[]
+  groupIds: string[]
   createdAt: string
 }
 export type EmailConfig = {

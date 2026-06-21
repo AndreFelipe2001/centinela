@@ -471,7 +471,7 @@ export function useResource(id: string) {
 export function useCreateResource() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (data: { name: string; description?: string; type: string; templateUrl?: string; param?: string; values?: string[] }) =>
+    mutationFn: (data: { name: string; description?: string; type: string; templateUrl?: string; param?: string; values?: string[]; groupIds?: string[] }) =>
       api<Resource>("/api/resources", { method: "POST", body: JSON.stringify(data) }),
     onSuccess: () => qc.invalidateQueries({ queryKey: resourceKeys.all }),
   })
@@ -480,7 +480,7 @@ export function useCreateResource() {
 export function useUpdateResource() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, ...data }: { id: string; name?: string; description?: string; type?: string; templateUrl?: string; param?: string; values?: string[] }) =>
+    mutationFn: ({ id, ...data }: { id: string; name?: string; description?: string; type?: string; templateUrl?: string; param?: string; values?: string[]; groupIds?: string[] }) =>
       api<Resource>(`/api/resources/${id}`, { method: "PUT", body: JSON.stringify(data) }),
     onSuccess: () => qc.invalidateQueries({ queryKey: resourceKeys.all }),
   })

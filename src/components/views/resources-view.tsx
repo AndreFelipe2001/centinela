@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
-import { useAsignaciones, useCreateResource, useDeleteResource, usePerfiles, useResourcesPaginated, useUpdateResource } from "@/hooks/queries"
+import { useAsignaciones, useCreateResource, useDeleteResource, useGroups, usePerfiles, useResourcesPaginated, useUpdateResource } from "@/hooks/queries"
 import { tienePermisoGlobal } from "@/lib/permissions"
 import { RESOURCE_TYPES, getResourceType } from "@/lib/resource-types"
 import { useStore } from "@/lib/store"
@@ -27,6 +27,7 @@ export function ResourcesView() {
   const { data: paginated, isLoading } = useResourcesPaginated(page, pageSize, search)
   const { data: asignaciones = [] } = useAsignaciones()
   const { data: perfiles = [] } = usePerfiles()
+  const { data: groups = [] } = useGroups()
   const createResource = useCreateResource()
   const updateResource = useUpdateResource()
   const deleteResource = useDeleteResource()
@@ -48,6 +49,7 @@ export function ResourcesView() {
   const [values, setValues] = useState<string[]>([])
   const [valuesPreview, setValuesPreview] = useState<string[]>([])
   const [manualText, setManualText] = useState("")
+  const [selectedGroupIds, setSelectedGroupIds] = useState<string[]>([])
 
   const selectedType = getResourceType(type)
   const canManage = tienePermisoGlobal(asignaciones, perfiles, currentUserId ?? "", "recursos.editar")
@@ -62,6 +64,7 @@ export function ResourcesView() {
     setValues([])
     setValuesPreview([])
     setManualText("")
+    setSelectedGroupIds([])
     setModalOpen(true)
   }, [])
 
@@ -75,6 +78,7 @@ export function ResourcesView() {
     setValues(r.values)
     setValuesPreview(r.values.slice(0, 20))
     setManualText(r.values.join("\n"))
+    setSelectedGroupIds(r.groupIds ?? [])
     setModalOpen(true)
   }, [])
 
@@ -115,6 +119,12 @@ export function ResourcesView() {
     [parseFile],
   )
 
+  const toggleGroup = useCallback((groupId: string) => {
+    setSelectedGroupIds((prev) =>
+      prev.includes(groupId) ? prev.filter((id) => id !== groupId) : [...prev, groupId],
+    )
+  }, [])
+
   const saveResource = useCallback(() => {
     if (!name.trim()) return
     if (!canManage) return
@@ -126,6 +136,7 @@ export function ResourcesView() {
       templateUrl: type === "template" ? templateUrl : undefined,
       param: type === "template" ? param : undefined,
       values,
+      groupIds: selectedGroupIds,
     }
 
     if (editId) {
@@ -135,7 +146,7 @@ export function ResourcesView() {
     }
 
     setModalOpen(false)
-  }, [name, description, type, templateUrl, param, values, editId, canManage, createResource, updateResource])
+  }, [name, description, type, templateUrl, param, values, selectedGroupIds, editId, canManage, createResource, updateResource])
 
   const deleteResourceAction = useCallback(() => {
     if (!canManage || !resourceToDelete) return
@@ -176,6 +187,26 @@ export function ResourcesView() {
             },
           },
           {
+            key: "groups",
+            header: "Grupos",
+            cell: (r: Resource) => {
+              const names = (r.groupIds ?? [])
+                .map((gid) => groups.find((g) => g.id === gid)?.name)
+                .filter(Boolean)
+              return names.length > 0 ? (
+                <div className="flex flex-wrap gap-1">
+                  {names.map((n) => (
+                    <span key={n} className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
+                      {n}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <span className="text-xs text-muted-foreground">Sin grupo</span>
+              )
+            },
+          },
+          {
             key: "count",
             header: "Valores",
             cell: (r: Resource) => `${r.values.length} valor(es)`,
@@ -209,7 +240,7 @@ export function ResourcesView() {
         ]}
         data={resources}
         emptyMessage={isLoading ? "Cargando..." : "No hay recursos registrados."}
-        minWidth="620px"
+        minWidth="720px"
       />
 
       <PaginationBar
@@ -269,6 +300,33 @@ export function ResourcesView() {
               <Input id="res-param" value={param} onChange={(e) => setParam(e.target.value)} placeholder="guid" />
             </div>
           )}
+
+          <div className="grid gap-1.5">
+            <Label>Grupos asignados</Label>
+            <div className="max-h-40 overflow-y-auto rounded-xl border border-border bg-muted/30 p-2">
+              {groups.length === 0 ? (
+                <p className="p-2 text-sm text-muted-foreground">No hay grupos disponibles</p>
+              ) : (
+                groups.map((g) => {
+                  const checked = selectedGroupIds.includes(g.id)
+                  return (
+                    <label
+                      key={g.id}
+                      className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-muted/50"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleGroup(g.id)}
+                        className="size-4 accent-primary"
+                      />
+                      <span>{g.name}</span>
+                    </label>
+                  )
+                })
+              )}
+            </div>
+          </div>
 
           <div className="grid gap-1.5">
             <Label>Valores</Label>

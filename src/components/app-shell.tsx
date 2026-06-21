@@ -37,7 +37,8 @@ const navSections: { section: string; items: NavItem[] }[] = [
     items: [
       { href: "/flows", label: "Flujos", icon: GitBranch, permiso: null },
       { href: "/tasks", label: "Programacion", icon: Calendar, permiso: null },
-      { href: "/logs", label: "Ejecuciones", icon: Activity, permiso: "ejecuciones.ver" },
+      { href: "/runs", label: "Runs", icon: Activity, permiso: "ejecuciones.ver" },
+      { href: "/logs", label: "Historial", icon: Activity, permiso: "ejecuciones.ver" },
       { href: "/resources", label: "Recursos", icon: Database, permiso: "recursos.ver" },
     ],
   },
@@ -74,7 +75,7 @@ function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="grid min-h-dvh grid-rows-[auto_1fr]">
+    <div className="h-dvh grid grid-rows-[auto_1fr] overflow-hidden">
       <header className="flex items-center justify-between border-b border-sidebar-border bg-sidebar px-4 py-2 text-sidebar-foreground">
         <Link href="/" className="flex items-center gap-2 no-underline">
           <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-[#5ba66f] to-[#d0b96f] font-black text-[#102219] text-sm">
@@ -114,7 +115,7 @@ function AppShell({ children }: { children: React.ReactNode }) {
       </header>
 
       <div className="grid grid-cols-[220px_1fr] max-lg:grid-cols-1 overflow-hidden">
-        <aside className="flex flex-col gap-3 border-r border-sidebar-border bg-sidebar px-3 py-3 text-sidebar-foreground max-lg:max-h-48 max-lg:overflow-auto max-lg:border-b max-lg:border-r-0">
+        <aside className="flex flex-col gap-3 border-r border-sidebar-border bg-sidebar px-3 py-3 text-sidebar-foreground overflow-y-auto max-lg:max-h-48 max-lg:border-b max-lg:border-r-0">
           <nav className="grid gap-3">
             {navSections.map((section) => (
               <div key={section.section} className="grid gap-0.5">

@@ -13,11 +13,11 @@ function Panel({
 }: PanelProps) {
   return (
     <div
-      data-slot="panel"
       data-compact={compact ? "true" : undefined}
       className={cn(
         "rounded-2xl border border-border/90 bg-card/88 p-5 shadow-sm",
         "data-[compact=true]:p-3.5",
+        "flex min-h-[calc(100dvh-7rem)] flex-col",
         className
       )}
       {...props}

@@ -1,12 +1,26 @@
 import { NextResponse } from "next/server"
 import { requireSession } from "@/lib/auth-guard"
+import { assertGlobalPermission } from "@/lib/server-permissions"
 import { prisma } from "@/lib/prisma"
 
 const EMAIL_KEY = "email"
 
+async function assertPermission(session: { user: { id: string } }, permiso: string) {
+  try {
+    await assertGlobalPermission(session.user.id, permiso)
+  } catch {
+    throw new Error("Forbidden")
+  }
+}
+
 export async function GET() {
-  const { response } = await requireSession()
+  const { session, response } = await requireSession()
   if (response) return response
+  try {
+    await assertPermission(session, "admin.settings")
+  } catch {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+  }
 
   const setting = await prisma.systemSetting.findUnique({ where: { key: EMAIL_KEY } })
 
@@ -33,8 +47,13 @@ export async function GET() {
 }
 
 export async function PUT(req: Request) {
-  const { response } = await requireSession()
+  const { session, response } = await requireSession()
   if (response) return response
+  try {
+    await assertPermission(session, "admin.settings")
+  } catch {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+  }
 
   const body = await req.json()
   const { smtpHost, smtpPort, smtpUser, smtpPass, fromEmail, fromName, secure } = body

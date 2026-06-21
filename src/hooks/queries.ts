@@ -152,6 +152,8 @@ export function useCreateFlow() {
       type: string
       status?: string
       description?: string
+      defaultRunProfile?: string
+      defaultConcurrency?: number
       config?: Record<string, unknown> | null
     }) => createFlowAction(data),
     onSuccess: async () => {
@@ -170,6 +172,8 @@ export function useUpdateFlow() {
       type?: string
       status?: string
       description?: string
+      defaultRunProfile?: string
+      defaultConcurrency?: number
       config?: Record<string, unknown> | null
     }) => updateFlowAction(id, data),
     onSuccess: async (flow) => {

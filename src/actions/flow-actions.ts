@@ -27,6 +27,14 @@ function assertValidFlowPayload(data: FlowPayload) {
   if (!data.type.trim()) {
     throw new Error("El tipo del flujo es obligatorio")
   }
+
+  if (data.defaultRunProfile && !["safe", "balanced", "aggressive"].includes(data.defaultRunProfile)) {
+    throw new Error("El perfil por defecto del flujo no es valido")
+  }
+
+  if (data.defaultConcurrency !== undefined && (!Number.isInteger(data.defaultConcurrency) || data.defaultConcurrency <= 0)) {
+    throw new Error("La concurrencia por defecto debe ser un entero positivo")
+  }
 }
 
 async function getAuthorizedFlow(userId: string, flowId: string, permiso: string) {

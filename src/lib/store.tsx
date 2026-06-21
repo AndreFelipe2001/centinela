@@ -8,6 +8,7 @@ export type Grupo = { id: string; name: string; description: string }
 export type Flujo = {
   id: string; name: string; groupId: string
   type: string; status: string; description: string
+  defaultRunProfile: string; defaultConcurrency: number
   config: Record<string, unknown> | null; createdAt: string
 }
 export type FlujoVersion = {

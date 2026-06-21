@@ -1,10 +1,24 @@
 import { NextResponse } from "next/server"
 import { requireSession } from "@/lib/auth-guard"
+import { assertGlobalPermission } from "@/lib/server-permissions"
 import { prisma } from "@/lib/prisma"
 
+async function assertPermission(session: { user: { id: string } }, permiso: string) {
+  try {
+    await assertGlobalPermission(session.user.id, permiso)
+  } catch {
+    throw new Error("Forbidden")
+  }
+}
+
 export async function GET(req: Request) {
-  const { response } = await requireSession()
+  const { session, response } = await requireSession()
   if (response) return response
+  try {
+    await assertPermission(session, "ejecuciones.ver")
+  } catch {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+  }
 
   const { searchParams } = new URL(req.url)
   const page = Math.max(1, Number(searchParams.get("page")) || 1)
@@ -53,8 +67,13 @@ export async function POST(req: Request) {
 }
 
 export async function DELETE() {
-  const { response } = await requireSession()
+  const { session, response } = await requireSession()
   if (response) return response
+  try {
+    await assertPermission(session, "ejecuciones.limpiar")
+  } catch {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+  }
 
   await prisma.log.deleteMany()
   return NextResponse.json({ success: true })

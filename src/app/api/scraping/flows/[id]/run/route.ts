@@ -8,6 +8,18 @@ type RouteContext = {
   params: Promise<{ id: string }>
 }
 
+function formatExecutionError(error: unknown) {
+  if (!(error instanceof Error)) {
+    return "Error desconocido durante la ejecucion"
+  }
+
+  if (error.name === "TimeoutError" || error.message.includes("Timeout")) {
+    return `El sitio destino no respondio a tiempo. ${error.message}`
+  }
+
+  return error.message
+}
+
 export async function POST(request: Request, context: RouteContext) {
   const { session, response } = await requireSession()
   if (response) return response
@@ -33,9 +45,8 @@ export async function POST(request: Request, context: RouteContext) {
   const payload = {
     flowId: id,
     mode: input.mode ?? "flat",
-    profile: input.profile ?? "balanced",
-    concurrency: input.mode === "flat" ? Number(input.concurrency) || 20 : undefined,
-    outputPath: input.outputPath ?? undefined,
+    profile: flow.defaultRunProfile,
+    concurrency: input.mode === "flat" ? flow.defaultConcurrency : undefined,
   }
 
   try {
@@ -45,7 +56,7 @@ export async function POST(request: Request, context: RouteContext) {
       { status: 200 }
     )
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Error desconocido durante la ejecucion"
+    const message = formatExecutionError(error)
     return NextResponse.json({ error: message }, { status: 500 })
   }
 }

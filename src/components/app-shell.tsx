@@ -74,95 +74,89 @@ function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="grid min-h-dvh grid-cols-[270px_1fr] max-lg:grid-cols-1">
-      <aside className="flex flex-col gap-4 border-r border-sidebar-border bg-sidebar px-4 py-5 text-sidebar-foreground max-lg:max-h-60 max-lg:overflow-auto max-lg:border-b max-lg:border-r-0">
-        <Link href="/" className="flex items-center gap-3 no-underline">
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#5ba66f] to-[#d0b96f] font-black text-[#102219]">
+    <div className="grid min-h-dvh grid-rows-[auto_1fr]">
+      <header className="flex items-center justify-between border-b border-sidebar-border bg-sidebar px-4 py-2 text-sidebar-foreground">
+        <Link href="/" className="flex items-center gap-2 no-underline">
+          <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-[#5ba66f] to-[#d0b96f] font-black text-[#102219] text-sm">
             C
           </div>
-          <div className="min-w-0">
-            <h1 className="m-0 text-lg font-bold">Centinela</h1>
-            <span className="text-xs text-sidebar-foreground/70">Sistema de gestion</span>
-          </div>
+          <span className="text-sm font-bold">Centinela</span>
         </Link>
 
-        {sessionUser ? (
-          <div className="flex flex-col gap-2 rounded-xl border border-white/10 bg-white/5 p-3">
-            <div className="flex items-center gap-2.5">
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#5ba66f] to-[#d0b96f] font-black text-[#102219]">
-                {sessionUser.name?.charAt(0).toUpperCase() ?? "?"}
-              </span>
-              <div className="grid min-w-0 gap-0">
-                <strong className="truncate text-sm">{sessionUser.name ?? "Usuario"}</strong>
-                <small className="truncate text-xs text-sidebar-foreground/60">{sessionUser.email}</small>
+        <div className="flex items-center gap-4">
+          {sessionUser ? (
+            <>
+              <div className="flex items-center gap-2 text-sm">
+                <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#5ba66f] to-[#d0b96f] font-black text-[#102219] text-xs">
+                  {sessionUser.name?.charAt(0).toUpperCase() ?? "?"}
+                </span>
+                <div className="hidden min-w-0 sm:block">
+                  <strong className="truncate text-sm">{sessionUser.name ?? "Usuario"}</strong>
+                  <span className="ml-2 text-xs text-sidebar-foreground/60">{sessionUser.email}</span>
+                </div>
               </div>
+              <Button
+                size="xs"
+                variant="ghost"
+                className="text-sidebar-foreground/70 hover:bg-white/10 hover:text-white"
+                onClick={() => signOut({ callbackUrl: "/login" })}
+              >
+                Cerrar sesion
+              </Button>
+            </>
+          ) : (
+            <div className="flex items-center gap-2">
+              <div className="size-7 rounded-full bg-white/10" />
+              <div className="h-3.5 w-24 rounded bg-white/10" />
             </div>
-            <Button
-              size="xs"
-              variant="ghost"
-              className="w-full text-sidebar-foreground/70 hover:bg-white/10 hover:text-white"
-              onClick={() => signOut({ callbackUrl: "/login" })}
-            >
-              Cerrar sesion
-            </Button>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-2 rounded-xl border border-white/10 bg-white/5 p-3">
-            <div className="flex items-center gap-2.5">
-              <div className="size-9 shrink-0 rounded-full bg-white/10" />
-              <div className="grid min-w-0 gap-1">
-                <div className="h-3.5 w-24 rounded bg-white/10" />
-                <div className="h-3 w-32 rounded bg-white/10" />
-              </div>
-            </div>
-            <div className="h-6 w-full rounded-lg bg-white/10" />
-          </div>
-        )}
-
-        <nav className="grid gap-4">
-          {navSections.map((section) => (
-            <div key={section.section} className="grid gap-1">
-              <span className="px-2.5 text-[11px] font-bold uppercase tracking-widest text-sidebar-foreground/50">
-                {section.section}
-              </span>
-              {section.items.map((item) => {
-                const Icon = item.icon
-                const permiso = item.permiso
-                const hasPermiso = sessionLoading
-                  ? true
-                  : permiso
-                    ? tienePermisoGlobal(asignaciones, perfiles, currentUserId ?? "", permiso)
-                    : currentUserId !== null
-
-                if (!hasPermiso) return null
-
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    className={cn(
-                      "flex items-center gap-2 rounded-xl border-0 px-3 py-2.5 text-left text-sm font-bold text-sidebar-foreground/90 no-underline transition-colors duration-150 hover:bg-white/10 hover:text-white",
-                      (pathname === item.href || pathname.startsWith(`${item.href}/`)) && "bg-white/10 text-white"
-                    )}
-                  >
-                    <Icon className="size-4" />
-                    {item.label}
-                  </Link>
-                )
-              })}
-            </div>
-          ))}
-        </nav>
-
-        <div className="mt-auto rounded-2xl border border-white/10 bg-white/5 p-4">
-          <p className="mb-1 text-xs text-sidebar-foreground/70">Centinela v1.0.0</p>
-          <strong className="text-xs font-semibold">
-            Sistema de gestion de flujos automatizados.
-          </strong>
+          )}
         </div>
-      </aside>
+      </header>
 
-      <main className="overflow-auto p-5 max-sm:p-3">{children}</main>
+      <div className="grid grid-cols-[220px_1fr] max-lg:grid-cols-1 overflow-hidden">
+        <aside className="flex flex-col gap-3 border-r border-sidebar-border bg-sidebar px-3 py-3 text-sidebar-foreground max-lg:max-h-48 max-lg:overflow-auto max-lg:border-b max-lg:border-r-0">
+          <nav className="grid gap-3">
+            {navSections.map((section) => (
+              <div key={section.section} className="grid gap-0.5">
+                <span className="px-2 text-[10px] font-bold uppercase tracking-widest text-sidebar-foreground/50">
+                  {section.section}
+                </span>
+                {section.items.map((item) => {
+                  const Icon = item.icon
+                  const permiso = item.permiso
+                  const hasPermiso = sessionLoading
+                    ? true
+                    : permiso
+                      ? tienePermisoGlobal(asignaciones, perfiles, currentUserId ?? "", permiso)
+                      : currentUserId !== null
+
+                  if (!hasPermiso) return null
+
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      className={cn(
+                        "flex items-center gap-2 rounded-lg border-0 px-2.5 py-2 text-left text-sm font-semibold text-sidebar-foreground/90 no-underline transition-colors duration-150 hover:bg-white/10 hover:text-white",
+                        (pathname === item.href || pathname.startsWith(`${item.href}/`)) && "bg-white/10 text-white"
+                      )}
+                    >
+                      <Icon className="size-4" />
+                      {item.label}
+                    </Link>
+                  )
+                })}
+              </div>
+            ))}
+          </nav>
+
+          <div className="mt-auto border-t border-white/10 pt-3 text-xs text-sidebar-foreground/50">
+            by AFPH &copy; {new Date().getFullYear()}
+          </div>
+        </aside>
+
+        <main className="overflow-auto p-5 max-sm:p-3">{children}</main>
+      </div>
     </div>
   )
 }

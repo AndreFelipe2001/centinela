@@ -67,6 +67,8 @@ export function FlowsView() {
   const [flowType, setFlowType] = useState("ETL")
   const [flowStatus, setFlowStatus] = useState("Activo")
   const [flowDescription, setFlowDescription] = useState("")
+  const [flowRunProfile, setFlowRunProfile] = useState("balanced")
+  const [flowConcurrency, setFlowConcurrency] = useState("1")
 
   const grupoIdsVer = gruposConPermiso(groups, asignaciones, perfiles, currentUserId ?? "", "flujos.ver").map((group) => group.id)
   const grupoIdsCrear = gruposConPermiso(groups, asignaciones, perfiles, currentUserId ?? "", "flujos.crear")
@@ -95,6 +97,8 @@ export function FlowsView() {
     setFlowType("ETL")
     setFlowStatus("Activo")
     setFlowDescription("")
+    setFlowRunProfile("balanced")
+    setFlowConcurrency("1")
     setCreateModalOpen(true)
   }, [grupoIdsCrear])
 
@@ -105,6 +109,8 @@ export function FlowsView() {
     setFlowType(flow.type)
     setFlowStatus(flow.status)
     setFlowDescription(flow.description)
+    setFlowRunProfile(flow.defaultRunProfile)
+    setFlowConcurrency(String(flow.defaultConcurrency))
     setEditModalOpen(true)
   }, [])
 
@@ -119,6 +125,8 @@ export function FlowsView() {
         type: flowType,
         status: flowStatus,
         description: flowDescription.trim(),
+        defaultRunProfile: flowRunProfile,
+        defaultConcurrency: Number(flowConcurrency) || 1,
       })
 
       toast.success("Flujo creado", {
@@ -133,7 +141,7 @@ export function FlowsView() {
         description: error instanceof Error ? error.message : "Intenta nuevamente en unos segundos.",
       })
     }
-  }, [flowName, flowGroup, flowType, flowStatus, flowDescription, currentUserId, asignaciones, perfiles, createFlow, router])
+  }, [flowName, flowGroup, flowType, flowStatus, flowDescription, flowRunProfile, flowConcurrency, currentUserId, asignaciones, perfiles, createFlow, router])
 
   const saveEditedFlow = useCallback(async () => {
     if (!editingFlow || !flowName.trim() || !flowGroup) return
@@ -147,6 +155,8 @@ export function FlowsView() {
         type: flowType,
         status: flowStatus,
         description: flowDescription.trim(),
+        defaultRunProfile: flowRunProfile,
+        defaultConcurrency: Number(flowConcurrency) || 1,
       })
 
       toast.success("Flujo actualizado", {
@@ -159,7 +169,7 @@ export function FlowsView() {
         description: error instanceof Error ? error.message : "Intenta nuevamente en unos segundos.",
       })
     }
-  }, [editingFlow, flowName, flowGroup, flowType, flowStatus, flowDescription, asignaciones, perfiles, currentUserId, updateFlow])
+  }, [editingFlow, flowName, flowGroup, flowType, flowStatus, flowDescription, flowRunProfile, flowConcurrency, asignaciones, perfiles, currentUserId, updateFlow])
 
   const duplicateFlow = useCallback(async (flow: Flujo) => {
     if (!tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", flow.groupId, "flujos.crear")) return
@@ -171,6 +181,8 @@ export function FlowsView() {
         type: flow.type,
         status: "Borrador",
         description: flow.description,
+        defaultRunProfile: flow.defaultRunProfile,
+        defaultConcurrency: flow.defaultConcurrency,
         config: flow.config,
       })
 
@@ -271,6 +283,11 @@ export function FlowsView() {
             cell: (flow: Flujo) => (flow.config?.steps as unknown[])?.length ?? 0,
           },
           {
+            key: "runtime",
+            header: "Runtime",
+            cell: (flow: Flujo) => `${flow.defaultRunProfile} / ${flow.defaultConcurrency}`,
+          },
+          {
             key: "actions",
             header: "Acciones",
             className: "w-1",
@@ -367,6 +384,18 @@ export function FlowsView() {
                 <option>Pausado</option>
               </NativeSelect>
             </label>
+            <label className="grid gap-1.5 font-bold text-foreground">
+              Perfil por defecto
+              <NativeSelect value={flowRunProfile} onChange={(event) => setFlowRunProfile(event.target.value)}>
+                <option value="safe">safe</option>
+                <option value="balanced">balanced</option>
+                <option value="aggressive">aggressive</option>
+              </NativeSelect>
+            </label>
+            <label className="grid gap-1.5 font-bold text-foreground">
+              Concurrencia por defecto
+              <Input type="number" min={1} value={flowConcurrency} onChange={(event) => setFlowConcurrency(event.target.value)} />
+            </label>
           </div>
           <label className="grid gap-1.5 font-bold text-foreground">
             Descripcion
@@ -412,6 +441,18 @@ export function FlowsView() {
                 <option>Borrador</option>
                 <option>Pausado</option>
               </NativeSelect>
+            </label>
+            <label className="grid gap-1.5 font-bold text-foreground">
+              Perfil por defecto
+              <NativeSelect value={flowRunProfile} onChange={(event) => setFlowRunProfile(event.target.value)}>
+                <option value="safe">safe</option>
+                <option value="balanced">balanced</option>
+                <option value="aggressive">aggressive</option>
+              </NativeSelect>
+            </label>
+            <label className="grid gap-1.5 font-bold text-foreground">
+              Concurrencia por defecto
+              <Input type="number" min={1} value={flowConcurrency} onChange={(event) => setFlowConcurrency(event.target.value)} />
             </label>
           </div>
           <label className="grid gap-1.5 font-bold text-foreground">

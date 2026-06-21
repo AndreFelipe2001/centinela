@@ -1,10 +1,24 @@
 import { NextResponse } from "next/server"
 import { requireSession } from "@/lib/auth-guard"
+import { assertGlobalPermission } from "@/lib/server-permissions"
 import { prisma } from "@/lib/prisma"
 
+async function assertPermission(session: { user: { id: string } }, permiso: string) {
+  try {
+    await assertGlobalPermission(session.user.id, permiso)
+  } catch {
+    throw new Error("Forbidden")
+  }
+}
+
 export async function GET(req: Request) {
-  const { response } = await requireSession()
+  const { session, response } = await requireSession()
   if (response) return response
+  try {
+    await assertPermission(session, "recursos.ver")
+  } catch {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+  }
 
   const { searchParams } = new URL(req.url)
   const page = Math.max(1, Number(searchParams.get("page")) || 1)
@@ -40,8 +54,13 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const { response } = await requireSession()
+  const { session, response } = await requireSession()
   if (response) return response
+  try {
+    await assertPermission(session, "recursos.editar")
+  } catch {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+  }
 
   const { name, description, type, templateUrl, param, values, groupIds } = await req.json()
 

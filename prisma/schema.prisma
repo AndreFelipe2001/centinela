@@ -25,7 +25,7 @@ model User {
 
 model Grupo {
   id           String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name         String
+  name         String       @unique
   description  String       @default("")
   asignaciones Asignacion[]
   flows        Flow[]
@@ -35,18 +35,20 @@ model Grupo {
 }
 
 model Flow {
-  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name        String
-  groupId     String?  @map("group_id") @db.Uuid
-  type        String
-  status      String   @default("Borrador")
-  description String   @default("")
-  config      Json?
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  group       Grupo?   @relation(fields: [groupId], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  logs        Log[]
-  tasks       Task[]
-  versions    FlowConfigVersion[]
+  id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name               String
+  groupId            String?  @map("group_id") @db.Uuid
+  type               String
+  status             String   @default("Borrador")
+  description        String   @default("")
+  config             Json?
+  defaultRunProfile  String   @default("balanced") @map("default_run_profile")
+  defaultConcurrency Int      @default(1) @map("default_concurrency")
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  group              Grupo?   @relation(fields: [groupId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  logs               Log[]
+  tasks              Task[]
+  versions           FlowConfigVersion[]
 
   @@map("flows")
 }

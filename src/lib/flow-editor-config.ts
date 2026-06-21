@@ -201,7 +201,7 @@ export const flowJsonSchema = {
   oneOf: [
     {
       title: "Compact workflow config",
-      required: ["id", "name", "out", "vars", "steps"],
+      required: ["vars", "steps"],
       properties: {
         id: { type: "string" },
         name: { type: "string" },
@@ -214,7 +214,7 @@ export const flowJsonSchema = {
         },
         steps: {
           type: "array",
-          minItems: 1,
+          minItems: 0,
           items: {
             oneOf: compactNestedStepSchemas,
           },
@@ -294,13 +294,10 @@ export const flowJsonSnippets = [
   {
     label: "compact-workflow-template",
     insertText: `{
-  "id": "$1",
-  "name": "$2",
-  "out": "artifacts/$3",
   "vars": {},
   "steps": []
 }`,
-    documentation: "Plantilla compacta base para workflows con `steps`.",
+    documentation: "Plantilla compacta base. Centinela asigna automaticamente id, name y out.",
     context: "root",
   },
   {

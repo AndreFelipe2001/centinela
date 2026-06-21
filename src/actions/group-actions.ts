@@ -11,10 +11,16 @@ import {
   type GroupPayload,
 } from "@/services/group-service"
 
+import { Prisma } from "@prisma/client"
+
 function assertValidGroupPayload(data: GroupPayload) {
   if (!data.name.trim()) {
     throw new Error("El nombre del grupo es obligatorio")
   }
+}
+
+function isUniqueConstraintError(err: unknown): boolean {
+  return err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002"
 }
 
 export async function listGroupsAction(params?: { page?: number; pageSize?: number; search?: string }) {
@@ -27,7 +33,15 @@ export async function createGroupAction(data: GroupPayload) {
   await assertGlobalPermission(userId, "sistema.asignaciones")
   assertValidGroupPayload(data)
 
-  const group = await createGroupForUserService(userId, data)
+  let group
+  try {
+    group = await createGroupForUserService(userId, data)
+  } catch (err) {
+    if (isUniqueConstraintError(err)) {
+      throw new Error("Ya existe un grupo con ese nombre")
+    }
+    throw err
+  }
   revalidatePath("/")
   revalidatePath("/groups")
   return group
@@ -38,7 +52,15 @@ export async function updateGroupAction(id: string, data: GroupPayload) {
   await assertGroupPermission(userId, id, "grupos.editar")
   assertValidGroupPayload(data)
 
-  const group = await updateGroupService(id, data)
+  let group
+  try {
+    group = await updateGroupService(id, data)
+  } catch (err) {
+    if (isUniqueConstraintError(err)) {
+      throw new Error("Ya existe un grupo con ese nombre")
+    }
+    throw err
+  }
   revalidatePath("/")
   revalidatePath("/groups")
   return group

@@ -1,5 +1,6 @@
 import "server-only"
 import { Prisma, type Flow, type FlowConfigVersion } from "@prisma/client"
+import { createSampleFlowConfig } from "@/lib/flow-config"
 import { prisma } from "@/lib/prisma"
 
 export type FlowPayload = {
@@ -8,6 +9,8 @@ export type FlowPayload = {
   type: string
   status?: string
   description?: string
+  defaultRunProfile?: string
+  defaultConcurrency?: number
   config?: Record<string, unknown> | null
 }
 
@@ -112,14 +115,26 @@ export async function getFlowService(id: string) {
 }
 
 export async function createFlowService(data: FlowPayload) {
+  const normalizedName = data.name.trim()
+  const normalizedType = data.type.trim()
+  const normalizedStatus = data.status?.trim() || "Borrador"
   const flow = await prisma.flow.create({
     data: {
-      name: data.name.trim(),
+      name: normalizedName,
       groupId: data.groupId,
-      type: data.type.trim(),
-      status: data.status?.trim() || "Borrador",
+      type: normalizedType,
+      status: normalizedStatus,
       description: data.description?.trim() ?? "",
-      config: toPrismaJson(data.config),
+      defaultRunProfile: data.defaultRunProfile?.trim() || "balanced",
+      defaultConcurrency: Math.max(1, data.defaultConcurrency ?? 1),
+      config: toPrismaJson(
+        data.config ?? createSampleFlowConfig({
+          id: "workflow-compact-template",
+          name: normalizedName,
+          type: normalizedType,
+          status: normalizedStatus,
+        })
+      ),
     },
   })
 
@@ -135,6 +150,8 @@ export async function updateFlowService(id: string, data: Partial<FlowPayload>) 
       ...(data.type !== undefined ? { type: data.type.trim() } : {}),
       ...(data.status !== undefined ? { status: data.status.trim() } : {}),
       ...(data.description !== undefined ? { description: data.description.trim() } : {}),
+      ...(data.defaultRunProfile !== undefined ? { defaultRunProfile: data.defaultRunProfile.trim() || "balanced" } : {}),
+      ...(data.defaultConcurrency !== undefined ? { defaultConcurrency: Math.max(1, data.defaultConcurrency) } : {}),
       ...(data.config !== undefined ? { config: toPrismaJson(data.config) } : {}),
     },
   })

@@ -1085,10 +1085,30 @@ class OpenUrlHandler implements NodeHandler<z.infer<typeof openUrlNodeSchema>> {
   async execute(node: z.infer<typeof openUrlNodeSchema>, context: ExecutionContext): Promise<NodeExecutionResult> {
     const url = interpolateTemplate(node.config.url, context);
     let session = await getBrowserSession(context, url);
-    let response = await session.page.goto(url, {
-      waitUntil: node.config.waitUntil,
-      timeout: node.config.timeout
-    });
+    let response: Awaited<ReturnType<Page["goto"]>> | null = null;
+
+    const navigateWithFallback = async (activeSession: BrowserSession) => {
+      try {
+        return await activeSession.page.goto(url, {
+          waitUntil: node.config.waitUntil,
+          timeout: node.config.timeout
+        });
+      } catch (error) {
+        const isTimeout = error instanceof Error && error.name === "TimeoutError";
+        const canFallback = isTimeout && node.config.waitUntil !== "commit";
+
+        if (!canFallback) {
+          throw error;
+        }
+
+        return activeSession.page.goto(url, {
+          waitUntil: "commit",
+          timeout: node.config.timeout
+        });
+      }
+    };
+
+    response = await navigateWithFallback(session);
     session.lastStatusCode = response?.status();
 
     const title = await session.page.title().catch(() => "");
@@ -1096,10 +1116,7 @@ class OpenUrlHandler implements NodeHandler<z.infer<typeof openUrlNodeSchema>> {
 
     if (blockedByHeadless) {
       session = await replaceBrowserSession(context, false);
-      response = await session.page.goto(url, {
-        waitUntil: node.config.waitUntil,
-        timeout: node.config.timeout
-      });
+      response = await navigateWithFallback(session);
       session.lastStatusCode = response?.status();
     }
 

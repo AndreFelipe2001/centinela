@@ -310,6 +310,7 @@ export function FlowConfigView({ flowId }: { flowId: string }) {
                   </div>
                   <ul className="mt-3 grid gap-2 text-sm text-muted-foreground">
                     <li>Usa `compact-workflow-template` para arrancar con la sintaxis corta.</li>
+                    <li>Centinela completa automaticamente `id`, `name` y la carpeta de salida usando el flujo actual.</li>
                     <li>Dentro de `steps`, Monaco te sugiere pasos como `open`, `make`, `each`, `extract`, `export` y mas.</li>
                     <li>Dentro de `do`, te sugiere pasos anidados listos para loops o flujos repetitivos.</li>
                     <li>Dentro de `fields` y `pipe`, te completa estructuras y transformaciones frecuentes.</li>
@@ -397,7 +398,7 @@ export function FlowConfigView({ flowId }: { flowId: string }) {
       </div>
 
       <div className="mb-3 rounded-2xl border border-border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
-        El editor prioriza la sintaxis compacta con <code>steps</code>, <code>each</code>, <code>do</code>, <code>fields</code> y <code>pipe</code>. Monaco te da sugerencias contextuales justo dentro de esos bloques.
+        El editor prioriza la sintaxis compacta con <code>steps</code>, <code>each</code>, <code>do</code>, <code>fields</code> y <code>pipe</code>. Monaco te da sugerencias contextuales y Centinela resuelve por ti <code>id</code>, <code>name</code> y la salida en <code>ruta/{flow.id}/</code>.
       </div>
 
       <div className="min-h-[70dvh] flex-1 overflow-hidden rounded-2xl border border-border">

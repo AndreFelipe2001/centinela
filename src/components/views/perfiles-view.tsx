@@ -4,7 +4,6 @@ import { useCallback, useState } from "react"
 import { ConfirmActionDialog } from "@/components/confirm-action-dialog"
 import { DataTable } from "@/components/data-table"
 import { ModalWrapper } from "@/components/modals/modal-wrapper"
-import { Panel } from "@/components/panel"
 import { SectionHeader } from "@/components/section-header"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -85,8 +84,8 @@ export function PerfilesView() {
     sistema: "Sistema",
   }
 
-  return (
-    <Panel>
+  return (<>
+
       <SectionHeader
         title="Perfiles"
         description="Listas de permisos que definen acciones sobre los grupos."
@@ -197,6 +196,6 @@ export function PerfilesView() {
         }}
         onConfirm={deletePerfilAction}
       />
-    </Panel>
-  )
+    
+  </>)
 }

@@ -5,7 +5,6 @@ import { ConfirmActionDialog } from "@/components/confirm-action-dialog"
 import { BadgeStatus } from "@/components/badge-status"
 import { DataTable } from "@/components/data-table"
 import { PaginationBar } from "@/components/pagination-bar"
-import { Panel } from "@/components/panel"
 import { SearchInput } from "@/components/search-input"
 import { SectionHeader } from "@/components/section-header"
 import { Button } from "@/components/ui/button"
@@ -45,8 +44,8 @@ export function LogsView() {
     setPage(1)
   }, [])
 
-  return (
-    <Panel>
+  return (<>
+
       <SectionHeader
         title="Historial de ejecuciones"
         description="Resultado de pruebas y ejecuciones simuladas."
@@ -118,6 +117,6 @@ export function LogsView() {
         onOpenChange={setConfirmOpen}
         onConfirm={clearLogsAction}
       />
-    </Panel>
-  )
+    
+  </>)
 }

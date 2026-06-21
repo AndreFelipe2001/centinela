@@ -5,7 +5,6 @@ import { toast } from "sonner"
 import { ConfirmActionDialog } from "@/components/confirm-action-dialog"
 import { DataTable } from "@/components/data-table"
 import { ModalWrapper } from "@/components/modals/modal-wrapper"
-import { Panel } from "@/components/panel"
 import { SectionHeader } from "@/components/section-header"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -103,8 +102,8 @@ export function GroupsView() {
 
   const rows = groups.filter((group) => grupoIds.includes(group.id))
 
-  return (
-    <Panel>
+  return (<>
+
       <SectionHeader
         title="Grupos"
         description="Compartimentos que agrupan flujos por area, sistema o proceso."
@@ -229,6 +228,6 @@ export function GroupsView() {
         }}
         onConfirm={removeGroup}
       />
-    </Panel>
-  )
+    
+  </>)
 }

@@ -6,13 +6,13 @@ import { Ellipsis } from "lucide-react"
 import { startTransition, useCallback, useMemo, useState } from "react"
 import { toast } from "sonner"
 import { ConfirmActionDialog } from "@/components/confirm-action-dialog"
+import { FlowDebugDialog } from "@/components/flows/flow-debug-dialog"
 import { FlowRunDialog } from "@/components/flows/flow-run-dialog"
 import { FlowTaskScheduler } from "@/components/tasks/flow-task-scheduler"
 import { BadgeStatus } from "@/components/badge-status"
 import { DataTable } from "@/components/data-table"
 import { ModalWrapper } from "@/components/modals/modal-wrapper"
 import { PaginationBar } from "@/components/pagination-bar"
-import { Panel } from "@/components/panel"
 import { SearchInput } from "@/components/search-input"
 import { SectionHeader } from "@/components/section-header"
 import { Button } from "@/components/ui/button"
@@ -54,10 +54,12 @@ export function FlowsView() {
   const [editModalOpen, setEditModalOpen] = useState(false)
   const [schedulerOpen, setSchedulerOpen] = useState(false)
   const [runDialogOpen, setRunDialogOpen] = useState(false)
+  const [debugDialogOpen, setDebugDialogOpen] = useState(false)
   const [flowToDelete, setFlowToDelete] = useState<Flujo | null>(null)
   const [editingFlow, setEditingFlow] = useState<Flujo | null>(null)
   const [schedulerFlow, setSchedulerFlow] = useState<Flujo | null>(null)
   const [runFlow, setRunFlow] = useState<Flujo | null>(null)
+  const [debugFlow, setDebugFlow] = useState<Flujo | null>(null)
   const [search, setSearch] = useState("")
   const [groupFilter, setGroupFilter] = useState("all")
   const [page, setPage] = useState(1)
@@ -206,6 +208,11 @@ export function FlowsView() {
     setRunDialogOpen(true)
   }, [])
 
+  const openDebugDialog = useCallback((flow: Flujo) => {
+    setDebugFlow(flow)
+    setDebugDialogOpen(true)
+  }, [])
+
   const deleteFlowAction = useCallback(async () => {
     if (!flowToDelete) return
     if (!tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", flowToDelete.groupId, "flujos.eliminar")) return
@@ -228,8 +235,8 @@ export function FlowsView() {
     setPage(1)
   }, [])
 
-  return (
-    <Panel>
+  return (<>
+
       <SectionHeader
         title="Flujos"
         description="Automatizaciones organizadas por grupos."
@@ -311,7 +318,12 @@ export function FlowsView() {
                   )}
                   {tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", flow.groupId, "flujos.ejecutar") && (
                     <DropdownMenuItem onClick={() => openRunDialog(flow)}>
-                      Ejecutar flujo
+                      Ejecutar flujo real
+                    </DropdownMenuItem>
+                  )}
+                  {tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", flow.groupId, "flujos.ejecutar") && (
+                    <DropdownMenuItem onClick={() => openDebugDialog(flow)}>
+                      Depurar flujo
                     </DropdownMenuItem>
                   )}
                   {tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", flow.groupId, "flujos.crear") && (
@@ -506,6 +518,17 @@ export function FlowsView() {
           }
         }}
       />
-    </Panel>
-  )
+
+      <FlowDebugDialog
+        flow={debugFlow}
+        open={debugDialogOpen}
+        onOpenChange={(open) => {
+          setDebugDialogOpen(open)
+          if (!open) {
+            setDebugFlow(null)
+          }
+        }}
+      />
+    
+  </>)
 }

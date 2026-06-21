@@ -5,7 +5,6 @@ import { X } from "lucide-react"
 import { ConfirmActionDialog } from "@/components/confirm-action-dialog"
 import { DataTable } from "@/components/data-table"
 import { ModalWrapper } from "@/components/modals/modal-wrapper"
-import { Panel } from "@/components/panel"
 import { SectionHeader } from "@/components/section-header"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -175,8 +174,8 @@ export function UsuariosView() {
 
   const availableGroups = groups.filter((group) => !asigState.some((assignment) => assignment.grupoId === group.id))
 
-  return (
-    <Panel>
+  return (<>
+
       <SectionHeader
         title="Usuarios"
         description="Usuarios del sistema con asignacion a grupos."
@@ -316,6 +315,6 @@ export function UsuariosView() {
         }}
         onConfirm={deleteUsuarioAction}
       />
-    </Panel>
-  )
+    
+  </>)
 }

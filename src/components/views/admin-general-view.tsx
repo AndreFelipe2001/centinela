@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { useSystemSettings, useUpdateSystemSettings } from "@/hooks/queries"
-import { Panel } from "@/components/panel"
 import { SectionHeader } from "@/components/section-header"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -44,14 +43,14 @@ export function AdminGeneralView() {
 
   if (isLoading) {
     return (
-      <Panel>
+      
         <p className="text-sm text-muted-foreground">Cargando configuracion...</p>
-      </Panel>
+      
     )
   }
 
-  return (
-    <Panel>
+  return (<>
+
       <SectionHeader
         title="Configuracion general"
         description="Configuracion global del sistema."
@@ -141,6 +140,6 @@ export function AdminGeneralView() {
           {saved && <span className="text-sm text-green-600">Configuracion guardada.</span>}
         </div>
       </div>
-    </Panel>
-  )
+    
+  </>)
 }

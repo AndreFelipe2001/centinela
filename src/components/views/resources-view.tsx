@@ -6,7 +6,6 @@ import { ConfirmActionDialog } from "@/components/confirm-action-dialog"
 import { DataTable } from "@/components/data-table"
 import { ModalWrapper } from "@/components/modals/modal-wrapper"
 import { PaginationBar } from "@/components/pagination-bar"
-import { Panel } from "@/components/panel"
 import { SearchInput } from "@/components/search-input"
 import { SectionHeader } from "@/components/section-header"
 import { Button } from "@/components/ui/button"
@@ -207,8 +206,8 @@ export function ResourcesView() {
     setPage(1)
   }, [])
 
-  return (
-    <Panel>
+  return (<>
+
       <SectionHeader
         title="Recursos"
         description="Listas de valores reutilizables (correos, plantillas URL, etc.)."
@@ -482,6 +481,6 @@ export function ResourcesView() {
         onOpenChange={(open) => { if (!open) setResourceToDelete(null) }}
         onConfirm={deleteResourceAction}
       />
-    </Panel>
-  )
+    
+  </>)
 }

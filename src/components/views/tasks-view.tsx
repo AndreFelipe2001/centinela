@@ -7,7 +7,6 @@ import { BadgeStatus } from "@/components/badge-status"
 import { DataTable } from "@/components/data-table"
 import { ModalWrapper } from "@/components/modals/modal-wrapper"
 import { PaginationBar } from "@/components/pagination-bar"
-import { Panel } from "@/components/panel"
 import { SearchInput } from "@/components/search-input"
 import { SectionHeader } from "@/components/section-header"
 import { Button } from "@/components/ui/button"
@@ -175,8 +174,8 @@ export function TasksView() {
     setPage(1)
   }, [])
 
-  return (
-    <Panel>
+  return (<>
+
       <SectionHeader
         title="Tareas programadas"
         description="Programa la ejecucion de flujos con presets cron, expresiones personalizadas y estado operativo."
@@ -333,6 +332,6 @@ export function TasksView() {
           </Button>
         </div>
       </ModalWrapper>
-    </Panel>
-  )
+    
+  </>)
 }

@@ -3,11 +3,21 @@
 import dynamic from "next/dynamic"
 import Link from "next/link"
 import { useCallback, useEffect, useState } from "react"
-import { Info, Sparkles } from "lucide-react"
+import {
+  ArrowLeft,
+  Bug,
+  FolderClock,
+  Info,
+  Play,
+  RotateCcw,
+  Save,
+  Sparkles,
+  WandSparkles,
+} from "lucide-react"
 import { toast } from "sonner"
 import { BadgeStatus } from "@/components/badge-status"
+import { FlowDebugDialog } from "@/components/flows/flow-debug-dialog"
 import { FlowRunDialog } from "@/components/flows/flow-run-dialog"
-import { Panel } from "@/components/panel"
 import { Button } from "@/components/ui/button"
 import {
   Sheet,
@@ -148,6 +158,7 @@ export function FlowConfigView({ flowId }: { flowId: string }) {
   const [jsonStatus, setJsonStatus] = useState("JSON listo para editar.")
   const [jsonError, setJsonError] = useState(false)
   const [runDialogOpen, setRunDialogOpen] = useState(false)
+  const [debugDialogOpen, setDebugDialogOpen] = useState(false)
 
   useEffect(() => {
     if (!flow) return
@@ -212,17 +223,16 @@ export function FlowConfigView({ flowId }: { flowId: string }) {
 
   if (isPending) {
     return (
-      <Panel>
-        <div className="flex min-h-[320px] items-center justify-center text-sm text-muted-foreground">
+      <div className="flex min-h-[320px] items-center justify-center text-sm text-muted-foreground">
           Cargando flujo...
         </div>
-      </Panel>
+      
     )
   }
 
   if (error || !flow) {
     return (
-      <Panel>
+      
         <div className="grid gap-4">
           <div>
             <h2 className="text-xl font-bold text-foreground">No fue posible cargar el flujo</h2>
@@ -236,15 +246,15 @@ export function FlowConfigView({ flowId }: { flowId: string }) {
             </Button>
           </div>
         </div>
-      </Panel>
+      
     )
   }
 
   const canEdit = tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", flow.groupId, "flujos.editar")
   const canRun = tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", flow.groupId, "flujos.ejecutar")
 
-  return (
-    <Panel className="flex min-h-[calc(100dvh-7rem)] flex-col">
+  return (<>
+
       <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
         <div className="grid gap-2">
           <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-muted-foreground">
@@ -266,17 +276,29 @@ export function FlowConfigView({ flowId }: { flowId: string }) {
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <Button asChild variant="outline" size="sm">
-            <Link href="/flows">Volver</Link>
+          <Button asChild variant="outline" size="icon-sm" title="Volver a flujos" aria-label="Volver a flujos">
+            <Link href="/flows">
+              <ArrowLeft className="size-4" />
+            </Link>
           </Button>
-          <Button variant="outline" size="sm" onClick={formatJson}>
-            Formatear JSON
+          <Button
+            variant="outline"
+            size="icon-sm"
+            onClick={formatJson}
+            title="Formatear JSON"
+            aria-label="Formatear JSON"
+          >
+            <WandSparkles className="size-4" />
           </Button>
           <Sheet>
             <SheetTrigger asChild>
-              <Button variant="outline" size="sm">
+              <Button
+                variant="outline"
+                size="icon-sm"
+                title="Ayuda, validacion y versiones"
+                aria-label="Ayuda, validacion y versiones"
+              >
                 <Info className="size-4" />
-                Ayuda y versiones
               </Button>
             </SheetTrigger>
             <SheetContent side="right" className="w-full sm:max-w-xl">
@@ -355,11 +377,13 @@ export function FlowConfigView({ flowId }: { flowId: string }) {
                             {canEdit && (
                               <Button
                                 variant="outline"
-                                size="xs"
+                                size="icon-xs"
                                 onClick={() => restoreVersion(version.id, version.versionNumber)}
                                 disabled={restoreFlowVersion.isPending}
+                                title={`Restaurar version ${version.versionNumber}`}
+                                aria-label={`Restaurar version ${version.versionNumber}`}
                               >
-                                Restaurar
+                                <RotateCcw className="size-3" />
                               </Button>
                             )}
                           </div>
@@ -377,28 +401,40 @@ export function FlowConfigView({ flowId }: { flowId: string }) {
           {canRun && (
             <Button
               variant="outline"
-              size="sm"
+              size="icon-sm"
               className="border-warning/30 text-warning hover:bg-warning/10"
               onClick={() => setRunDialogOpen(true)}
               disabled={updateFlowConfig.isPending || restoreFlowVersion.isPending}
+              title="Ejecutar flujo real"
+              aria-label="Ejecutar flujo real"
             >
-              Ejecutar flujo real
+              <Play className="size-4" />
+            </Button>
+          )}
+          {canRun && (
+            <Button
+              variant="outline"
+              size="icon-sm"
+              onClick={() => setDebugDialogOpen(true)}
+              disabled={updateFlowConfig.isPending || restoreFlowVersion.isPending}
+              title="Depurar flujo"
+              aria-label="Depurar flujo"
+            >
+              <Bug className="size-4" />
             </Button>
           )}
           {canEdit && (
             <Button
-              size="sm"
+              size="icon-sm"
               onClick={saveConfig}
               disabled={updateFlowConfig.isPending || restoreFlowVersion.isPending}
+              title={updateFlowConfig.isPending ? "Guardando configuracion" : "Guardar configuracion"}
+              aria-label={updateFlowConfig.isPending ? "Guardando configuracion" : "Guardar configuracion"}
             >
-              {updateFlowConfig.isPending ? "Guardando..." : "Guardar configuracion"}
+              {updateFlowConfig.isPending ? <FolderClock className="size-4 animate-pulse" /> : <Save className="size-4" />}
             </Button>
           )}
         </div>
-      </div>
-
-      <div className="mb-3 rounded-2xl border border-border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
-        El editor prioriza la sintaxis compacta con <code>steps</code>, <code>each</code>, <code>do</code>, <code>fields</code> y <code>pipe</code>. Monaco te da sugerencias contextuales y Centinela resuelve por ti <code>id</code>, <code>name</code> y la salida en <code>ruta/{flow.id}/</code>.
       </div>
 
       <div className="min-h-[70dvh] flex-1 overflow-hidden rounded-2xl border border-border">
@@ -432,6 +468,11 @@ export function FlowConfigView({ flowId }: { flowId: string }) {
         open={runDialogOpen}
         onOpenChange={setRunDialogOpen}
       />
-    </Panel>
-  )
+      <FlowDebugDialog
+        flow={flow}
+        open={debugDialogOpen}
+        onOpenChange={setDebugDialogOpen}
+      />
+    
+  </>)
 }

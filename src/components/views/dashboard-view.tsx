@@ -1,7 +1,6 @@
 "use client"
 
 import { BadgeStatus } from "@/components/badge-status"
-import { Panel } from "@/components/panel"
 import { SectionHeader } from "@/components/section-header"
 import { StatCard } from "@/components/stat-card"
 import { useAsignaciones, useFlows, useGroups, useLogs, usePerfiles, useTasks } from "@/hooks/queries"
@@ -47,7 +46,7 @@ export function DashboardView() {
       </div>
 
       <div className="grid grid-cols-2 gap-3 max-lg:grid-cols-1">
-        <Panel compact>
+        
           <SectionHeader title="Flujos recientes" description="Ultimos registros creados o configurados." />
           <table className="w-full min-w-[400px] border-collapse text-sm">
             <thead>
@@ -75,9 +74,9 @@ export function DashboardView() {
               ))}
             </tbody>
           </table>
-        </Panel>
+        
 
-        <Panel compact>
+        
           <SectionHeader title="Proximas tareas" description="Vista rapida de la agenda operativa." />
           <table className="w-full min-w-[400px] border-collapse text-sm">
             <thead>
@@ -110,9 +109,9 @@ export function DashboardView() {
               })}
             </tbody>
           </table>
-        </Panel>
+        
 
-        <Panel compact className="col-span-full">
+        
           <SectionHeader title="Actividad reciente" description="Seguimiento de pruebas y ejecuciones realizadas." />
           <table className="w-full min-w-[620px] border-collapse text-sm">
             <thead>
@@ -143,7 +142,7 @@ export function DashboardView() {
               ))}
             </tbody>
           </table>
-        </Panel>
+        
       </div>
     </>
   )

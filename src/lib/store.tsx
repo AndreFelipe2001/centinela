@@ -1,0 +1,48 @@
+"use client"
+
+import { createContext, useContext, useState, type ReactNode } from "react"
+
+export { ALL_PERMISOS, type Permiso } from "@/lib/system-defaults"
+
+export type Grupo = { id: string; name: string; description: string }
+export type Flujo = {
+  id: string; name: string; groupId: string
+  type: string; status: string; description: string
+  config: Record<string, unknown> | null; createdAt: string
+}
+export type FlujoVersion = {
+  id: string
+  flowId: string
+  versionNumber: number
+  config: Record<string, unknown>
+  createdAt: string
+  createdByUserName: string | null
+}
+export type Tarea = { id: string; flowId: string; frequency: string; time: string; status: string; notes: string }
+export type Log = { id: string; flowId: string; flowName: string; mode: string; result: string; message: string; date: string }
+export type Usuario = { id: string; nombre: string; email: string }
+export type Perfil = { id: string; nombre: string; permisos: string[] }
+export type Asignacion = { id: string; usuarioId: string; grupoId: string; perfilId: string }
+
+type StoreContextType = {
+  currentUserId: string | null
+  setCurrentUser: (id: string | null) => void
+}
+
+const StoreContext = createContext<StoreContextType | null>(null)
+
+export function StoreProvider({ children }: { children: ReactNode }) {
+  const [currentUserId, setCurrentUser] = useState<string | null>(null)
+
+  return (
+    <StoreContext.Provider value={{ currentUserId, setCurrentUser }}>
+      {children}
+    </StoreContext.Provider>
+  )
+}
+
+export function useStore() {
+  const ctx = useContext(StoreContext)
+  if (!ctx) throw new Error("useStore must be used within StoreProvider")
+  return ctx
+}

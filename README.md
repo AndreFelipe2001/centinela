@@ -1,36 +1,45 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Centinela
 
-## Getting Started
+Aplicacion Next.js con PostgreSQL, Auth.js y Prisma ORM.
 
-First, run the development server:
+## Desarrollo
+
+Levanta PostgreSQL:
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+docker compose up -d
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Aplica migraciones y seed con Prisma:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+pnpm prisma migrate dev
+pnpm prisma db seed
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Variables requeridas en `.env.local`:
 
-## Learn More
+```bash
+ADMIN_EMAIL=admin@centinela.local
+ADMIN_PASSWORD=admin123456
+```
 
-To learn more about Next.js, take a look at the following resources:
+Inicia la app:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+pnpm dev
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Abre `http://localhost:3000`.
 
-## Deploy on Vercel
+## Base de datos
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Prisma es la unica fuente de verdad para esquema, migraciones y seed.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+No uses archivos SQL manuales por fuera de `prisma/schema.prisma`, `prisma/migrations/` y `prisma/seed.ts`.
+
+Para limpiar y reconstruir completamente la base desde Prisma:
+
+```bash
+pnpm db:rebuild
+```

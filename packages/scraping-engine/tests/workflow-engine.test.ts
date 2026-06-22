@@ -109,6 +109,53 @@ describe("workflow engine", () => {
     expect(parsed.edges.length).toBeGreaterThan(0);
     expect(parsed.nodes.some((node) => node.type === "loop")).toBe(true);
     expect(parsed.nodes.some((node) => node.type === "export-file")).toBe(true);
+    expect(parsed.nodes.at(-1)?.type).toBe("export-file");
+  });
+
+  it("executes compact make + each + export flows without cycling back to make", async () => {
+    const outputDirectory = join(process.cwd(), "artifacts", "test-compact-graph");
+    rmSync(outputDirectory, { recursive: true, force: true });
+
+    const workflow = parseWorkflowDefinition({
+      id: "compact-graph-local",
+      name: "Compact Graph Local",
+      out: outputDirectory,
+      vars: {},
+      steps: [
+        {
+          make: "items",
+          from: "template",
+          template: "item-{{id}}",
+          param: "id",
+          values: ["A1", "B2"]
+        },
+        {
+          each: "items",
+          as: "itemActual",
+          index: "itemIndex",
+          do: [
+            {
+              wait: 1
+            }
+          ]
+        },
+        {
+          export: "items",
+          as: "json",
+          file: "compact-graph-{{__runId}}",
+          out: "archivoSalida"
+        }
+      ]
+    });
+
+    const engine = new WorkflowEngine(workflow);
+    const result = await engine.run();
+
+    expect(result.traces.filter((trace) => trace.nodeType === "loop")).toHaveLength(1);
+    expect(result.traces.filter((trace) => trace.nodeType === "multi-link")).toHaveLength(1);
+    expect(Array.isArray(result.variables.items)).toBe(true);
+    expect((result.variables.items as unknown[])).toHaveLength(2);
+    expect(result.outputs.files).toHaveLength(1);
   });
 
   it("supports compact auto-detected select and download flows", async () => {

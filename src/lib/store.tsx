@@ -11,6 +11,36 @@ export type Flujo = {
   defaultRunProfile: string; defaultConcurrency: number
   config: Record<string, unknown> | null; createdAt: string
 }
+export type ScrapingRun = {
+  id: string
+  jobId: string
+  flowId: string | null
+  executionKind: "real" | "debug"
+  requestedMode: "auto" | "graph" | "flat"
+  resolvedMode: "graph" | "flat"
+  browserMode: "headless" | "headful"
+  status: "pending" | "running" | "succeeded" | "failed" | "cancelled"
+  triggerReason: string
+  assignedWorker: string | null
+  attemptCount: number
+  errorMessage: string | null
+  extractionResult: Record<string, unknown> | null
+  inputPayload: Record<string, unknown>
+  data: Record<string, unknown> | null
+  startedAt: string | null
+  finishedAt: string | null
+  createdAt: string
+  updatedAt: string
+}
+export type ScrapingArtifact = {
+  id: string
+  runId: string | null
+  kind: string
+  contentType: string
+  content: string
+  data: Record<string, unknown>
+  createdAt: string
+}
 export type FlujoVersion = {
   id: string
   flowId: string
@@ -19,7 +49,16 @@ export type FlujoVersion = {
   createdAt: string
   createdByUserName: string | null
 }
-export type Tarea = { id: string; flowId: string; frequency: string; time: string; status: string; notes: string }
+export type Tarea = {
+  id: string
+  flowId: string
+  frequency: string
+  time: string
+  status: string
+  notes: string
+  nextRunAt?: string | null
+  lastRunAt?: string | null
+}
 export type Log = { id: string; flowId: string; flowName: string; mode: string; result: string; message: string; date: string }
 export type Usuario = { id: string; nombre: string; email: string }
 export type Perfil = { id: string; nombre: string; permisos: string[] }

@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server"
 import { requireSession } from "@/lib/auth-guard"
+import { startInlineScrapingWorker } from "@/lib/scraping-worker"
 import { assertGroupPermission } from "@/lib/server-permissions"
 import { prisma } from "@/lib/prisma"
-import { executeFlowRun } from "@/services/scraping-service"
+import { enqueueRealFlowRun } from "@/services/scraping-service"
 
 type RouteContext = {
   params: Promise<{ id: string }>
@@ -25,7 +26,7 @@ export async function POST(request: Request, context: RouteContext) {
   if (response) return response
 
   const { id } = await context.params
-  const input = await request.json()
+  await request.json().catch(() => null)
 
   const flow = await prisma.flow.findUnique({ where: { id } })
   if (!flow?.groupId) {
@@ -42,19 +43,10 @@ export async function POST(request: Request, context: RouteContext) {
     return NextResponse.json({ error: "El flujo no tiene configuracion JSON para ejecutar." }, { status: 400 })
   }
 
-  const payload = {
-    flowId: id,
-    mode: input.mode ?? "flat",
-    profile: flow.defaultRunProfile,
-    concurrency: input.mode === "flat" ? flow.defaultConcurrency : undefined,
-  }
-
   try {
-    const execution = await executeFlowRun(flow, payload)
-    return NextResponse.json(
-      { result: execution.extractionResult, outputFiles: execution.outputFiles },
-      { status: 200 }
-    )
+    const queued = await enqueueRealFlowRun(flow)
+    void startInlineScrapingWorker()
+    return NextResponse.json(queued, { status: 202 })
   } catch (error) {
     const message = formatExecutionError(error)
     return NextResponse.json({ error: message }, { status: 500 })

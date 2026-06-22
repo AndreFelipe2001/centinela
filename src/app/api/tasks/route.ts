@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server"
 import { requireSession } from "@/lib/auth-guard"
+import { ensureBackgroundRuntimeStarted } from "@/lib/background-runtime"
 import { prisma } from "@/lib/prisma"
+import { buildTaskScheduleData } from "@/services/task-scheduler-service"
 
 export async function GET(req: Request) {
   const { response } = await requireSession()
   if (response) return response
+  ensureBackgroundRuntimeStarted()
 
   const { searchParams } = new URL(req.url)
   const page = Math.max(1, Number(searchParams.get("page")) || 1)
@@ -36,15 +39,18 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const { response } = await requireSession()
   if (response) return response
+  ensureBackgroundRuntimeStarted()
 
   const { flowId, frequency, time, status, notes } = await req.json()
+  const normalizedStatus = status ?? "Activa"
   const task = await prisma.task.create({
     data: {
       flowId,
       frequency,
       time,
-      status: status ?? "Activa",
+      status: normalizedStatus,
       notes: notes ?? "",
+      ...buildTaskScheduleData({ time, status: normalizedStatus }),
     },
   })
   return NextResponse.json(task, { status: 201 })

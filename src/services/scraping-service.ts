@@ -1,17 +1,22 @@
-import "server-only"
-import { resolve } from "node:path"
-import { type Flow } from "@prisma/client"
-import { FlatWorkflowRunner, parseWorkflowDefinition, type FlatRunProfile, WorkflowEngine } from "@centinela/scraping-engine/src/workflow-engine"
+import { existsSync, readFileSync } from "node:fs"
+import { extname, resolve } from "node:path"
+import { Prisma, type Flow } from "@prisma/client"
+import { createId } from "@centinela/scraping-engine/packages/shared/src/platform"
+import {
+  FlatWorkflowRunner,
+  parseWorkflowDefinition,
+  type FlatRunProfile,
+  WorkflowEngine,
+} from "@centinela/scraping-engine/src/workflow-engine"
+import { prisma } from "@/lib/prisma"
 
 type JsonRecord = Record<string, unknown>
-const DEFAULT_SCRAPING_OUTPUT_ROOT = process.env.SCRAPING_OUTPUT_ROOT?.trim() || "artifacts"
 
-export type LaunchFlowRunInput = {
-  mode: "graph" | "flat"
-  concurrency?: number
-  profile?: FlatRunProfile
-  outputPath?: string
-}
+type ExecutionMode = "graph" | "flat"
+type ExecutionKind = "real" | "debug"
+type BrowserMode = "headless" | "headful"
+
+const DEFAULT_SCRAPING_OUTPUT_ROOT = process.env.SCRAPING_OUTPUT_ROOT?.trim() || "artifacts"
 
 function toJsonRecord(value: unknown): JsonRecord {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -19,6 +24,12 @@ function toJsonRecord(value: unknown): JsonRecord {
   }
 
   return value as JsonRecord
+}
+
+function toPrismaJson(value: JsonRecord | null | undefined) {
+  if (value === undefined) return undefined
+  if (value === null) return Prisma.JsonNull
+  return value as Prisma.InputJsonValue
 }
 
 function normalizePathSegment(value: string) {
@@ -29,33 +40,10 @@ function getFlowOutputDirectory(flowId: string) {
   return resolve(DEFAULT_SCRAPING_OUTPUT_ROOT, normalizePathSegment(flowId))
 }
 
-function buildExecutableFlowConfig(flow: Flow) {
-  const config = toJsonRecord(flow.config)
-
-  if ("steps" in config) {
-    return {
-      ...config,
-      id: typeof config.id === "string" && config.id.trim() ? config.id : flow.id,
-      name: typeof config.name === "string" && config.name.trim() ? config.name : flow.name,
-      out: typeof config.out === "string" && config.out.trim() ? config.out : getFlowOutputDirectory(flow.id),
-      vars: toJsonRecord(config.vars),
-    }
-  }
-
-  const output = toJsonRecord(config.output)
-
-  return {
-    ...config,
-    id: typeof config.id === "string" && config.id.trim() ? config.id : flow.id,
-    name: typeof config.name === "string" && config.name.trim() ? config.name : flow.name,
-    output: {
-      ...output,
-      directory:
-        typeof output.directory === "string" && output.directory.trim()
-          ? output.directory
-          : getFlowOutputDirectory(flow.id),
-    },
-  }
+function isWithinScrapingOutputRoot(filePath: string) {
+  const normalizedRoot = resolve(DEFAULT_SCRAPING_OUTPUT_ROOT).toLowerCase()
+  const normalizedPath = resolve(filePath).toLowerCase()
+  return normalizedPath === normalizedRoot || normalizedPath.startsWith(`${normalizedRoot}\\`) || normalizedPath.startsWith(`${normalizedRoot}/`)
 }
 
 function resolveRunOutputPath(flowId: string, outputPath?: string) {
@@ -67,16 +55,270 @@ function resolveRunOutputPath(flowId: string, outputPath?: string) {
   return resolve(getFlowOutputDirectory(flowId), trimmed)
 }
 
-export async function executeFlowRun(flow: Flow, payload: JsonRecord) {
+function buildExecutableFlowConfig(flow: Flow) {
+  const config = toJsonRecord(flow.config)
+
+  if ("steps" in config) {
+    return {
+      ...config,
+      id: flow.id,
+      name: flow.name,
+      out: getFlowOutputDirectory(flow.id),
+      vars: toJsonRecord(config.vars),
+    }
+  }
+
+  const output = toJsonRecord(config.output)
+
+  return {
+    ...config,
+    id: flow.id,
+    name: flow.name,
+    output: {
+      ...output,
+      directory: getFlowOutputDirectory(flow.id),
+    },
+  }
+}
+
+function getCompactFlowSteps(config: JsonRecord) {
+  return Array.isArray(config.steps) ? config.steps : []
+}
+
+function looksLikeMassiveValueList(values: unknown) {
+  return Array.isArray(values) && values.length > 1
+}
+
+function looksLikeRepeatedScrapingInput(values: unknown) {
+  if (!Array.isArray(values) || values.length < 2) {
+    return false
+  }
+
+  return values.every((value) => {
+    if (typeof value !== "string") {
+      return false
+    }
+
+    const trimmed = value.trim()
+    if (!trimmed) {
+      return false
+    }
+
+    return (
+      /^https?:\/\//i.test(trimmed) ||
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(trimmed) ||
+      /^[a-z0-9_-]{10,}$/i.test(trimmed) ||
+      /^\d{6,}$/.test(trimmed)
+    )
+  })
+}
+
+export function resolveExecutionMode(rawConfig: unknown): ExecutionMode {
+  const config = toJsonRecord(rawConfig)
+
+  if (!("steps" in config)) {
+    return "graph"
+  }
+
+  const steps = getCompactFlowSteps(config)
+  const makeVariables = new Set<string>()
+
+  for (const step of steps) {
+    const stepRecord = toJsonRecord(step)
+
+    if (
+      typeof stepRecord.make === "string" &&
+      (looksLikeMassiveValueList(stepRecord.values) || looksLikeRepeatedScrapingInput(stepRecord.values))
+    ) {
+      makeVariables.add(stepRecord.make)
+    }
+  }
+
+  for (const step of steps) {
+    const stepRecord = toJsonRecord(step)
+    const eachTarget = typeof stepRecord.each === "string" ? stepRecord.each : null
+    const nestedSteps = Array.isArray(stepRecord.do) ? stepRecord.do : []
+    const hasExportInsideLoop = nestedSteps.some((nested) => "export" in toJsonRecord(nested))
+
+    if (!eachTarget) {
+      continue
+    }
+
+    if (makeVariables.has(eachTarget) || hasExportInsideLoop) {
+      return "flat"
+    }
+
+    const relatedMake = steps.find((candidate) => toJsonRecord(candidate).make === eachTarget)
+    if (
+      relatedMake &&
+      (
+        looksLikeMassiveValueList(toJsonRecord(relatedMake).values) ||
+        looksLikeRepeatedScrapingInput(toJsonRecord(relatedMake).values)
+      )
+    ) {
+      return "flat"
+    }
+  }
+
+  const rootHasExport = steps.some((step) => "export" in toJsonRecord(step))
+  const rootHasMassiveEach = steps.some((step) => {
+    const stepRecord = toJsonRecord(step)
+    return typeof stepRecord.each === "string" && Array.isArray(stepRecord.do) && stepRecord.do.length > 0
+  })
+
+  if (rootHasExport && rootHasMassiveEach) {
+    return "flat"
+  }
+
+  return "graph"
+}
+
+function detectContentType(filePath: string) {
+  switch (extname(filePath).toLowerCase()) {
+    case ".json":
+      return "application/json"
+    case ".xlsx":
+      return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    case ".txt":
+      return "text/plain"
+    case ".html":
+      return "text/html"
+    case ".csv":
+      return "text/csv"
+    case ".pdf":
+      return "application/pdf"
+    default:
+      return "application/octet-stream"
+  }
+}
+
+function readArtifactContent(filePath: string, contentType: string) {
+  if (contentType === "application/json" || contentType.startsWith("text/")) {
+    return readFileSync(filePath, "utf8")
+  }
+
+  return ""
+}
+
+function toRunDto(run: Awaited<ReturnType<typeof prisma.scrapingRun.findFirst>> extends infer T ? NonNullable<T> : never) {
+  return {
+    id: run.id,
+    jobId: run.jobId,
+    flowId: run.flowId,
+    executionKind: run.executionKind as ExecutionKind,
+    requestedMode: run.requestedMode as "auto" | "graph" | "flat",
+    resolvedMode: run.resolvedMode as ExecutionMode,
+    browserMode: run.browserMode as BrowserMode,
+    status: run.status as "pending" | "running" | "succeeded" | "failed" | "cancelled",
+    triggerReason: run.triggerReason,
+    assignedWorker: run.assignedWorker,
+    attemptCount: run.attemptCount,
+    errorMessage: run.errorMessage,
+    extractionResult: run.extractionResult ? toJsonRecord(run.extractionResult) : null,
+    inputPayload: toJsonRecord(run.inputPayload),
+    data: run.data ? toJsonRecord(run.data) : null,
+    startedAt: run.startedAt?.toISOString() ?? null,
+    finishedAt: run.finishedAt?.toISOString() ?? null,
+    createdAt: run.createdAt.toISOString(),
+    updatedAt: run.updatedAt.toISOString(),
+  }
+}
+
+function toArtifactDto(artifact: Awaited<ReturnType<typeof prisma.scrapingArtifact.findFirst>> extends infer T ? NonNullable<T> : never) {
+  return {
+    id: artifact.id,
+    runId: artifact.runId,
+    kind: artifact.kind,
+    contentType: artifact.contentType,
+    content: artifact.content,
+    data: toJsonRecord(artifact.data),
+    createdAt: artifact.createdAt.toISOString(),
+  }
+}
+
+async function ensureFlowJob(flow: Flow) {
+  const existing = await prisma.scrapingJob.findFirst({
+    where: { flowId: flow.id },
+    orderBy: { createdAt: "asc" },
+  })
+
+  if (existing) {
+    return existing
+  }
+
+  const source = await prisma.scrapingSource.create({
+    data: {
+      id: createId("source"),
+      name: `Fuente ${flow.name}`,
+      type: "browser",
+      baseUrl: "",
+      data: {
+        flowId: flow.id,
+      } as Prisma.InputJsonValue,
+    },
+  })
+
+  return prisma.scrapingJob.create({
+    data: {
+      id: createId("job"),
+      sourceId: source.id,
+      flowId: flow.id,
+      name: flow.name,
+      executionMode: "browser_flow",
+      triggerType: "manual",
+      data: {
+        flowId: flow.id,
+      } as Prisma.InputJsonValue,
+    },
+  })
+}
+
+async function persistRunArtifacts(runId: string, files: string[]) {
+  if (files.length === 0) {
+    return
+  }
+
+  await prisma.scrapingArtifact.createMany({
+    data: files.map((filePath) => {
+      const contentType = detectContentType(filePath)
+      return {
+        id: createId("artifact"),
+        runId,
+        kind:
+          contentType === "application/json"
+            ? "json"
+            : contentType === "application/pdf"
+              ? "download"
+              : contentType.includes("sheet")
+                ? "download"
+                : "log",
+        location: filePath,
+        contentType,
+        content: readArtifactContent(filePath, contentType),
+        data: {
+          filename: filePath.split(/[\\/]/).at(-1) ?? filePath,
+        } as Prisma.InputJsonValue,
+      }
+    }),
+  })
+}
+
+async function executeFlowRun(
+  flow: Flow,
+  payload: JsonRecord,
+  options: { browserMode: BrowserMode; allowHeadfulFallback: boolean; resolvedMode: ExecutionMode }
+) {
   const workflow = parseWorkflowDefinition(buildExecutableFlowConfig(flow))
   const resolvedOutputPath =
     typeof payload.outputPath === "string" ? resolveRunOutputPath(flow.id, payload.outputPath) : undefined
 
-  if (payload.mode === "flat") {
+  if (options.resolvedMode === "flat") {
     const result = await new FlatWorkflowRunner(workflow, {
       concurrency: typeof payload.concurrency === "number" ? payload.concurrency : undefined,
       profile: (payload.profile as FlatRunProfile | undefined) ?? "safe",
       outputPath: resolvedOutputPath,
+      headless: options.browserMode === "headless",
+      allowHeadfulFallback: options.allowHeadfulFallback,
     }).run()
 
     return {
@@ -85,7 +327,10 @@ export async function executeFlowRun(flow: Flow, payload: JsonRecord) {
     }
   }
 
-  const context = await new WorkflowEngine(workflow).run()
+  const context = await new WorkflowEngine(workflow, {
+    headless: options.browserMode === "headless",
+    allowHeadfulFallback: options.allowHeadfulFallback,
+  }).run()
 
   return {
     outputFiles: context.outputs.files,
@@ -96,5 +341,305 @@ export async function executeFlowRun(flow: Flow, payload: JsonRecord) {
       variables: context.variables,
       outputFiles: context.outputs.files,
     } as JsonRecord,
+  }
+}
+
+export async function enqueueRealFlowRun(
+  flow: Flow,
+  options?: {
+    triggerReason?: "manual" | "schedule"
+  }
+) {
+  const job = await ensureFlowJob(flow)
+  const resolvedMode = resolveExecutionMode(flow.config)
+  const triggerReason = options?.triggerReason ?? "manual"
+
+  const run = await prisma.scrapingRun.create({
+    data: {
+      id: createId("run"),
+      jobId: job.id,
+      flowId: flow.id,
+      executionKind: "real",
+      requestedMode: "auto",
+      resolvedMode,
+      browserMode: "headless",
+      status: "pending",
+      triggerReason,
+      priority: 50,
+      inputPayload: {
+        flowId: flow.id,
+      } as Prisma.InputJsonValue,
+      data: {
+        flowName: flow.name,
+        defaultRunProfile: flow.defaultRunProfile,
+        defaultConcurrency: flow.defaultConcurrency,
+      } as Prisma.InputJsonValue,
+    },
+  })
+
+  await prisma.scrapingExecutionTask.create({
+    data: {
+      id: createId("task"),
+      runId: run.id,
+      jobId: job.id,
+      type: "browser_flow",
+      status: "pending",
+      priority: 50,
+      attempts: 0,
+      maxAttempts: 1,
+      payload: {
+        flowId: flow.id,
+        resolvedMode,
+        profile: flow.defaultRunProfile,
+        concurrency: resolvedMode === "flat" ? flow.defaultConcurrency : undefined,
+        browserMode: "headless",
+        executionKind: "real",
+        triggerReason,
+      } as Prisma.InputJsonValue,
+    },
+  })
+
+  return {
+    runId: run.id,
+    status: run.status,
+    resolvedMode,
+  }
+}
+
+export async function executeDebugFlowRun(flow: Flow) {
+  const job = await ensureFlowJob(flow)
+
+  const run = await prisma.scrapingRun.create({
+    data: {
+      id: createId("run"),
+      jobId: job.id,
+      flowId: flow.id,
+      executionKind: "debug",
+      requestedMode: "graph",
+      resolvedMode: "graph",
+      browserMode: "headful",
+      status: "running",
+      triggerReason: "debug",
+      priority: 50,
+      startedAt: new Date(),
+      inputPayload: {
+        flowId: flow.id,
+      } as Prisma.InputJsonValue,
+      data: {
+        flowName: flow.name,
+      } as Prisma.InputJsonValue,
+    },
+  })
+
+  try {
+    const execution = await executeFlowRun(
+      flow,
+      {
+        flowId: flow.id,
+        profile: flow.defaultRunProfile,
+        concurrency: undefined,
+      },
+      {
+        browserMode: "headful",
+        allowHeadfulFallback: false,
+        resolvedMode: "graph",
+      }
+    )
+
+    await persistRunArtifacts(run.id, execution.outputFiles)
+
+    const updated = await prisma.scrapingRun.update({
+      where: { id: run.id },
+      data: {
+        status: "succeeded",
+        extractionResult: execution.extractionResult as Prisma.InputJsonValue,
+        finishedAt: new Date(),
+      },
+    })
+
+    return {
+      runId: updated.id,
+      status: updated.status,
+      resolvedMode: "graph" as const,
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Unknown debug execution failure"
+    const updated = await prisma.scrapingRun.update({
+      where: { id: run.id },
+      data: {
+        status: "failed",
+        errorMessage: message,
+        finishedAt: new Date(),
+      },
+    })
+
+    throw Object.assign(new Error(message), {
+      runId: updated.id,
+      resolvedMode: "graph" as const,
+    })
+  }
+}
+
+export async function processNextScrapingTaskService(workerId: string) {
+  const pendingTask = await prisma.scrapingExecutionTask.findFirst({
+    where: { status: "pending" },
+    orderBy: { createdAt: "asc" },
+  })
+
+  if (!pendingTask) {
+    return false
+  }
+
+  const leaseResult = await prisma.scrapingExecutionTask.updateMany({
+    where: { id: pendingTask.id, status: "pending" },
+    data: {
+      status: "running",
+      workerId,
+      attempts: pendingTask.attempts + 1,
+      leasedUntil: new Date(Date.now() + 30_000),
+    },
+  })
+
+  if (leaseResult.count === 0) {
+    return true
+  }
+
+  const run = await prisma.scrapingRun.findUnique({ where: { id: pendingTask.runId } })
+  if (!run) {
+    return true
+  }
+
+  await prisma.scrapingRun.update({
+    where: { id: run.id },
+    data: {
+      status: "running",
+      assignedWorker: workerId,
+      attemptCount: pendingTask.attempts + 1,
+      startedAt: run.startedAt ?? new Date(),
+    },
+  })
+
+  try {
+    const flow = await prisma.flow.findUnique({ where: { id: run.flowId ?? undefined } })
+    if (!flow?.config) {
+      throw new Error("El flujo asociado no existe o no tiene configuracion.")
+    }
+
+    const payload = toJsonRecord(pendingTask.payload)
+    const resolvedMode = (payload.resolvedMode as ExecutionMode | undefined) ?? "graph"
+    const execution = await executeFlowRun(
+      flow,
+      payload,
+      {
+        browserMode: "headless",
+        allowHeadfulFallback: false,
+        resolvedMode,
+      }
+    )
+
+    await persistRunArtifacts(run.id, execution.outputFiles)
+
+    await prisma.scrapingExecutionTask.update({
+      where: { id: pendingTask.id },
+      data: {
+        status: "succeeded",
+        leasedUntil: null,
+      },
+    })
+
+    await prisma.scrapingRun.update({
+      where: { id: run.id },
+      data: {
+        status: "succeeded",
+        extractionResult: execution.extractionResult as Prisma.InputJsonValue,
+        finishedAt: new Date(),
+        errorMessage: null,
+      },
+    })
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Unknown execution failure"
+
+    await prisma.scrapingExecutionTask.update({
+      where: { id: pendingTask.id },
+      data: {
+        status: "failed",
+        leasedUntil: null,
+      },
+    })
+
+    await prisma.scrapingRun.update({
+      where: { id: run.id },
+      data: {
+        status: "failed",
+        errorMessage: message,
+        finishedAt: new Date(),
+      },
+    })
+  }
+
+  return true
+}
+
+export async function listScrapingRunsService() {
+  const runs = await prisma.scrapingRun.findMany({
+    orderBy: { createdAt: "desc" },
+    take: 100,
+  })
+
+  return runs.map(toRunDto)
+}
+
+export async function getScrapingRunDetailService(id: string) {
+  const run = await prisma.scrapingRun.findUnique({
+    where: { id },
+    include: {
+      artifacts: {
+        orderBy: { createdAt: "desc" },
+      },
+      flow: {
+        select: {
+          id: true,
+          name: true,
+        },
+      },
+    },
+  })
+
+  if (!run) {
+    return null
+  }
+
+  return {
+    ...toRunDto(run),
+    flowName: run.flow?.name ?? null,
+    artifacts: run.artifacts.map(toArtifactDto),
+  }
+}
+
+export async function getRunArtifactForDownloadService(runId: string, artifactId: string) {
+  const artifact = await prisma.scrapingArtifact.findFirst({
+    where: {
+      id: artifactId,
+      runId,
+    },
+  })
+
+  if (!artifact) {
+    return null
+  }
+
+  const filePath = resolve(artifact.location)
+
+  if (!isWithinScrapingOutputRoot(filePath) || !existsSync(filePath)) {
+    return null
+  }
+
+  return {
+    id: artifact.id,
+    contentType: artifact.contentType,
+    location: filePath,
+    filename: typeof artifact.data === "object" && artifact.data && !Array.isArray(artifact.data) && typeof artifact.data.filename === "string"
+      ? artifact.data.filename
+      : filePath.split(/[\\/]/).at(-1) ?? "artifact",
   }
 }

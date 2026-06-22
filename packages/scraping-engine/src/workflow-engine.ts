@@ -402,6 +402,8 @@ export type ExecutionContext = {
   suppressExports?: boolean;
   capturedExports?: CapturedExport[];
   outputDirectory: string;
+  preferredHeadless?: boolean;
+  allowHeadfulFallback?: boolean;
 };
 
 export type CapturedExport = {
@@ -418,6 +420,8 @@ export type FlatRunOptions = {
   concurrency?: number;
   profile?: FlatRunProfile;
   outputPath?: string;
+  headless?: boolean;
+  allowHeadfulFallback?: boolean;
 };
 
 export type FlatItemContext = {
@@ -627,6 +631,7 @@ async function getBrowserSession(context: ExecutionContext, urlHint?: string): P
   }
 
   if (context.browserPool) {
+    const preferredHeadless = context.preferredHeadless ?? true;
     const poolKey = context.browserPoolKey ?? (() => {
       if (!urlHint) {
         return context.workflow.id;
@@ -638,17 +643,17 @@ async function getBrowserSession(context: ExecutionContext, urlHint?: string): P
       }
     })();
     context.browserPoolKey = poolKey;
-    context.browserSession = await context.browserPool.acquire(poolKey, true);
+    context.browserSession = await context.browserPool.acquire(poolKey, preferredHeadless);
     return context.browserSession;
   }
 
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({ headless: context.preferredHeadless ?? true });
   const page = await browser.newPage({ viewport: { width: 1440, height: 2000 } });
   const pendingDownloads: Download[] = [];
   page.on("download", (download) => {
     pendingDownloads.push(download);
   });
-  context.browserSession = { browser, page, pendingDownloads, headless: true };
+  context.browserSession = { browser, page, pendingDownloads, headless: context.preferredHeadless ?? true };
   return context.browserSession;
 }
 
@@ -1041,29 +1046,48 @@ function compileCompactSteps(
 }
 
 function compileCompactWorkflow(raw: CompactWorkflowDefinition): WorkflowDefinition {
-  const accumulator = {
+  const counter = { value: 0 };
+  const exportAccumulator = {
     nodes: [] as WorkflowNode[],
     edges: [] as WorkflowEdge[],
-    counter: { value: 0 }
+    counter
+  };
+  const mainAccumulator = {
+    nodes: [] as WorkflowNode[],
+    edges: [] as WorkflowEdge[],
+    counter
   };
 
   const exportStep = raw.steps.find((step) => "export" in step);
   const exportCompiled = exportStep
-    ? compileCompactSteps([exportStep], accumulator)
+    ? compileCompactSteps([exportStep], exportAccumulator)
     : null;
 
   const mainSteps = exportStep ? raw.steps.filter((step) => step !== exportStep) : raw.steps;
-  const compiledMain = compileCompactSteps(mainSteps, accumulator, {
+  const compiledMain = compileCompactSteps(mainSteps, mainAccumulator, {
     stopTarget: exportCompiled?.startId
   });
+
+  if (exportCompiled?.startId) {
+    for (const endId of compiledMain.endIds) {
+      const alreadyConnected = mainAccumulator.edges.some(
+        (edge) => edge.from === endId && edge.to === exportCompiled.startId
+      );
+      const endNode = mainAccumulator.nodes.find((node) => node.id === endId);
+
+      if (!alreadyConnected && endNode?.type !== "loop") {
+        mainAccumulator.edges.push({ from: endId, to: exportCompiled.startId });
+      }
+    }
+  }
 
   return {
     id: raw.id,
     name: raw.name,
     startNodeId: compiledMain.startId,
     variables: raw.vars,
-    nodes: accumulator.nodes,
-    edges: accumulator.edges,
+    nodes: [...mainAccumulator.nodes, ...exportAccumulator.nodes],
+    edges: [...mainAccumulator.edges, ...exportAccumulator.edges],
     output: {
       directory: raw.out
     }
@@ -1112,7 +1136,10 @@ class OpenUrlHandler implements NodeHandler<z.infer<typeof openUrlNodeSchema>> {
     session.lastStatusCode = response?.status();
 
     const title = await session.page.title().catch(() => "");
-    const blockedByHeadless = session.headless && (response?.status() === 403 || title.includes("403 Forbidden"));
+    const blockedByHeadless =
+      context.allowHeadfulFallback !== false &&
+      session.headless &&
+      (response?.status() === 403 || title.includes("403 Forbidden"));
 
     if (blockedByHeadless) {
       session = await replaceBrowserSession(context, false);
@@ -1385,12 +1412,20 @@ function createNodeRegistry() {
 
 type WorkflowRegistry = ReturnType<typeof createNodeRegistry>;
 
+export type WorkflowEngineOptions = {
+  headless?: boolean;
+  allowHeadfulFallback?: boolean;
+};
+
 export class WorkflowEngine {
   private readonly nodes = new Map<string, WorkflowNode>();
   private readonly outgoing = new Map<string, WorkflowEdge[]>();
   private readonly registry: WorkflowRegistry;
 
-  constructor(private readonly workflow: WorkflowDefinition) {
+  constructor(
+    private readonly workflow: WorkflowDefinition,
+    private readonly options: WorkflowEngineOptions = {}
+  ) {
     for (const node of workflow.nodes) {
       this.nodes.set(node.id, node);
     }
@@ -1409,7 +1444,9 @@ export class WorkflowEngine {
       variables: cloneJson(this.workflow.variables),
       traces: [],
       outputs: { files: [] },
-      outputDirectory: resolve(this.workflow.output.directory)
+      outputDirectory: resolve(this.workflow.output.directory),
+      preferredHeadless: this.options.headless ?? true,
+      allowHeadfulFallback: this.options.allowHeadfulFallback ?? true
     };
 
     return this.runWithContext(context);
@@ -1832,11 +1869,16 @@ export class FlatWorkflowRunner {
               }
             })(),
             suppressExports: true,
-            capturedExports: []
+            capturedExports: [],
+            preferredHeadless: this.options.headless ?? true,
+            allowHeadfulFallback: this.options.allowHeadfulFallback ?? true
           };
 
           try {
-            const engine = new WorkflowEngine(flattened.bodyWorkflow);
+            const engine = new WorkflowEngine(flattened.bodyWorkflow, {
+              headless: this.options.headless ?? true,
+              allowHeadfulFallback: this.options.allowHeadfulFallback ?? true
+            });
             const resultContext = await Promise.race([
               engine.runWithContext(itemContext),
               sleep(defaults.itemTimeoutMs).then(() => {

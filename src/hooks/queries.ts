@@ -8,6 +8,8 @@ import type {
   Log,
   Perfil,
   Resource,
+  ScrapingRun,
+  ScrapingArtifact,
   Tarea,
   Usuario,
 } from "@/lib/store"
@@ -274,9 +276,52 @@ export function useDeleteTask() {
 }
 
 export function useLaunchFlowRun() {
+  const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ flowId, ...data }: { flowId: string; mode: "graph" | "flat"; concurrency?: number; profile?: string; outputPath?: string }) =>
-      api(`/api/scraping/flows/${flowId}/run`, { method: "POST", body: JSON.stringify(data) }),
+    mutationFn: ({ flowId }: { flowId: string }) =>
+      api<{ runId: string; status: string; resolvedMode: "graph" | "flat" }>(`/api/scraping/flows/${flowId}/run`, {
+        method: "POST",
+        body: JSON.stringify({}),
+      }),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: runKeys.all })
+    },
+  })
+}
+
+export function useDebugFlowRun() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ flowId }: { flowId: string }) =>
+      api<{ runId: string; status: string; resolvedMode: "graph" }>(`/api/scraping/flows/${flowId}/debug`, {
+        method: "POST",
+        body: JSON.stringify({}),
+      }),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: runKeys.all })
+    },
+  })
+}
+
+export const runKeys = {
+  all: ["runs"] as const,
+  detail: (id: string) => ["runs", id] as const,
+}
+
+export function useRuns() {
+  return useQuery<ScrapingRun[]>({
+    queryKey: runKeys.all,
+    queryFn: () => api("/api/runs"),
+    refetchInterval: 3_000,
+  })
+}
+
+export function useRun(id: string, options?: QueryHookOptions) {
+  return useQuery<ScrapingRun & { flowName: string | null; artifacts: ScrapingArtifact[] }>({
+    queryKey: runKeys.detail(id),
+    queryFn: () => api(`/api/runs/${id}`),
+    enabled: (options?.enabled ?? true) && Boolean(id),
+    refetchInterval: 3_000,
   })
 }
 

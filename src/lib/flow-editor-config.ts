@@ -103,17 +103,43 @@ const compactStepSchemas = [
   {
     title: "make-step",
     type: "object",
-    required: ["make", "from", "template", "param", "values"],
+    required: ["from"],
     properties: {
       make: { type: "string" },
-      from: { type: "string", enum: ["template"] },
+      from: { type: "string", enum: ["template", "resource"] },
       template: { type: "string" },
       param: { type: "string" },
       values: {
         type: "array",
         items: { type: "string" },
       },
+      resource: {
+        type: "object",
+        required: ["id"],
+        properties: {
+          id: { type: "string" },
+        },
+        additionalProperties: false,
+      },
     },
+    allOf: [
+      {
+        oneOf: [
+          {
+            required: ["make", "from", "template", "param", "values"],
+            properties: {
+              from: { const: "template" },
+            },
+          },
+          {
+            required: ["from", "resource"],
+            properties: {
+              from: { const: "resource" },
+            },
+          },
+        ],
+      },
+    ],
     additionalProperties: false,
   },
   {
@@ -190,6 +216,7 @@ export const compactStepCatalog = [
   { type: "click", description: "Hace click y opcionalmente espera navegacion." },
   { type: "download", description: "Descarga un archivo disparando un trigger del DOM." },
   { type: "make", description: "Construye una lista de valores o URLs a partir de una plantilla." },
+  { type: "resource", description: "Reutiliza un recurso template existente para cargar plantilla, parametro y valores." },
   { type: "each", description: "Itera una coleccion y ejecuta pasos anidados en `do`." },
   { type: "extract", description: "Extrae campos del DOM con `fields`, `pipe` y manejo de errores." },
   { type: "export", description: "Exporta una variable a archivo." },
@@ -413,6 +440,29 @@ export const flowJsonSnippets = [
   "values": []
 }`,
     documentation: "Construye una lista de valores o URLs desde una plantilla.",
+    context: "steps",
+  },
+  {
+    label: "step-resource",
+    insertText: `{
+  "make": "$1",
+  "from": "resource",
+  "resource": {
+    "id": "$2"
+  }
+}`,
+    documentation: "Carga plantilla, parametro y valores desde un recurso template reutilizable.",
+    context: "steps",
+  },
+  {
+    label: "resource-reference",
+    insertText: `{
+  "from": "resource",
+  "resource": {
+    "id": "$1"
+  }
+}`,
+    documentation: "Referencia minima a un recurso para pegar dentro de un step.",
     context: "steps",
   },
   {

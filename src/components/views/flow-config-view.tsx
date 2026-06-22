@@ -333,6 +333,8 @@ export function FlowConfigView({ flowId }: { flowId: string }) {
                   <ul className="mt-3 grid gap-2 text-sm text-muted-foreground">
                     <li>Usa `compact-workflow-template` para arrancar con la sintaxis corta.</li>
                     <li>Centinela completa automaticamente `id`, `name` y la carpeta de salida usando el flujo actual.</li>
+                    <li>Usa `step-resource` para referenciar un recurso template y evitar repetir `template`, `param` y `values`.</li>
+                    <li>Los recursos solo se resuelven si pertenecen al mismo grupo del flujo.</li>
                     <li>Dentro de `steps`, Monaco te sugiere pasos como `open`, `make`, `each`, `extract`, `export` y mas.</li>
                     <li>Dentro de `do`, te sugiere pasos anidados listos para loops o flujos repetitivos.</li>
                     <li>Dentro de `fields` y `pipe`, te completa estructuras y transformaciones frecuentes.</li>

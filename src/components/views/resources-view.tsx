@@ -1,7 +1,8 @@
 "use client"
 
-import { Pencil, Plus, Trash2, Upload } from "lucide-react"
+import { Copy, Pencil, Plus, Trash2, Upload } from "lucide-react"
 import { useCallback, useMemo, useRef, useState } from "react"
+import { toast } from "sonner"
 import { ConfirmActionDialog } from "@/components/confirm-action-dialog"
 import { DataTable } from "@/components/data-table"
 import { ModalWrapper } from "@/components/modals/modal-wrapper"
@@ -220,6 +221,30 @@ export function ResourcesView() {
     )
   }, [])
 
+  const copyResourceSnippet = useCallback(async (resource: Resource) => {
+    const snippet = JSON.stringify(
+      {
+        from: "resource",
+        resource: {
+          id: resource.id,
+        },
+      },
+      null,
+      2
+    )
+
+    try {
+      await navigator.clipboard.writeText(snippet)
+      toast.success("Snippet copiado", {
+        description: `La referencia del recurso "${resource.name}" ya esta lista para pegarse en tu flow.`,
+      })
+    } catch {
+      toast.error("No fue posible copiar el snippet", {
+        description: "Intenta nuevamente o copia la referencia manualmente.",
+      })
+    }
+  }, [])
+
   const saveResource = useCallback(() => {
     if (!name.trim()) return
     if (!canManage) return
@@ -315,22 +340,52 @@ export function ResourcesView() {
             key: "actions",
             header: "Acciones",
             className: "w-1",
-            cell: (r: Resource) =>
-              canManage ? (
+            cell: (r: Resource) => {
+              const canCopy = r.type === "template"
+
+              if (!canCopy && !canManage) {
+                return <span className="text-xs text-muted-foreground">Sin acceso</span>
+              }
+
+              return (
                 <div className="flex gap-2">
-                  <Button variant="outline" size="xs" onClick={() => openEdit(r)}>Editar</Button>
-                  <Button
-                    variant="outline"
-                    size="xs"
-                    className="border-destructive/30 text-destructive hover:bg-destructive/10"
-                    onClick={() => setResourceToDelete(r)}
-                  >
-                    Eliminar
-                  </Button>
+                  {canCopy ? (
+                    <Button
+                      variant="outline"
+                      size="icon-xs"
+                      onClick={() => copyResourceSnippet(r)}
+                      title="Copiar para flow"
+                      aria-label="Copiar para flow"
+                    >
+                      <Copy className="size-3.5" />
+                    </Button>
+                  ) : null}
+                  {canManage ? (
+                    <>
+                      <Button
+                        variant="outline"
+                        size="icon-xs"
+                        onClick={() => openEdit(r)}
+                        title="Editar recurso"
+                        aria-label="Editar recurso"
+                      >
+                        <Pencil className="size-3.5" />
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="icon-xs"
+                        className="border-destructive/30 text-destructive hover:bg-destructive/10"
+                        onClick={() => setResourceToDelete(r)}
+                        title="Eliminar recurso"
+                        aria-label="Eliminar recurso"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    </>
+                  ) : null}
                 </div>
-              ) : (
-                <span className="text-xs text-muted-foreground">Sin acceso</span>
-              ),
+              )
+            },
           },
         ]}
         data={resources}

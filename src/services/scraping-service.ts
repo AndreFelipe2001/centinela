@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs"
 import { extname, resolve } from "node:path"
-import { Prisma, type Flow } from "@prisma/client"
+import { Prisma, type Flow, type Resource } from "@prisma/client"
 import { createId } from "@centinela/scraping-engine/packages/shared/src/platform"
 import {
   FlatWorkflowRunner,
@@ -11,6 +11,7 @@ import {
 import { prisma } from "@/lib/prisma"
 
 type JsonRecord = Record<string, unknown>
+type ResourceWithGroups = Resource & { groups: { id: string }[] }
 
 type ExecutionMode = "graph" | "flat"
 type ExecutionKind = "real" | "debug"
@@ -24,6 +25,10 @@ function toJsonRecord(value: unknown): JsonRecord {
   }
 
   return value as JsonRecord
+}
+
+function isCompactWorkflowConfig(config: JsonRecord) {
+  return Array.isArray(config.steps)
 }
 
 function toPrismaJson(value: JsonRecord | null | undefined) {
@@ -55,10 +60,8 @@ function resolveRunOutputPath(flowId: string, outputPath?: string) {
   return resolve(getFlowOutputDirectory(flowId), trimmed)
 }
 
-function buildExecutableFlowConfig(flow: Flow) {
-  const config = toJsonRecord(flow.config)
-
-  if ("steps" in config) {
+function buildExecutableFlowConfig(flow: Flow, config: JsonRecord) {
+  if (isCompactWorkflowConfig(config)) {
     return {
       ...config,
       id: flow.id,
@@ -78,6 +81,107 @@ function buildExecutableFlowConfig(flow: Flow) {
       ...output,
       directory: getFlowOutputDirectory(flow.id),
     },
+  }
+}
+
+function validateTemplateResource(resource: ResourceWithGroups) {
+  if (resource.type !== "template") {
+    throw new Error(`El recurso "${resource.name}" no es de tipo template.`)
+  }
+
+  const template = resource.templateUrl?.trim()
+  const param = resource.param?.trim()
+  const values = resource.values.map((value) => value.trim()).filter(Boolean)
+
+  if (!template || !param || values.length === 0) {
+    throw new Error(`El recurso "${resource.name}" no tiene una configuracion template valida.`)
+  }
+
+  return {
+    template,
+    param,
+    values,
+  }
+}
+
+async function getAuthorizedTemplateResource(flow: Flow, resourceId: string) {
+  const normalizedResourceId = resourceId.trim()
+
+  if (!normalizedResourceId) {
+    throw new Error("La referencia al recurso no es valida.")
+  }
+
+  const resource = await prisma.resource.findUnique({
+    where: { id: normalizedResourceId },
+    include: { groups: { select: { id: true } } },
+  })
+
+  if (!resource) {
+    throw new Error(`El recurso "${normalizedResourceId}" no existe.`)
+  }
+
+  if (!flow.groupId || !resource.groups.some((group) => group.id === flow.groupId)) {
+    throw new Error(`El recurso "${normalizedResourceId}" no pertenece al grupo del flujo.`)
+  }
+
+  return {
+    resource,
+    ...validateTemplateResource(resource),
+  }
+}
+
+async function resolveCompactStepResourceReference(flow: Flow, step: JsonRecord) {
+  if (step.from !== "resource") {
+    return step
+  }
+
+  if ("template" in step || "param" in step || "values" in step) {
+    throw new Error('Un step con "from": "resource" no puede mezclar "template", "param" o "values" manuales.')
+  }
+
+  const resourceConfig = toJsonRecord(step.resource)
+  const resourceId = typeof resourceConfig.id === "string" ? resourceConfig.id : ""
+  const resolved = await getAuthorizedTemplateResource(flow, resourceId)
+  const { resource: _resource, ...restStep } = step
+
+  return {
+    ...restStep,
+    from: "template",
+    template: resolved.template,
+    param: resolved.param,
+    values: resolved.values,
+  }
+}
+
+async function resolveCompactStepReferences(flow: Flow, step: JsonRecord): Promise<JsonRecord> {
+  const resolvedStep = await resolveCompactStepResourceReference(flow, step)
+
+  if (!Array.isArray(resolvedStep.do)) {
+    return resolvedStep
+  }
+
+  return {
+    ...resolvedStep,
+    do: await Promise.all(
+      resolvedStep.do.map(async (nestedStep) => resolveCompactStepReferences(flow, toJsonRecord(nestedStep)))
+    ),
+  }
+}
+
+async function resolveFlowRuntimeConfig(flow: Flow) {
+  const config = toJsonRecord(flow.config)
+
+  if (!isCompactWorkflowConfig(config)) {
+    return config
+  }
+
+  const steps = Array.isArray(config.steps) ? config.steps : []
+
+  return {
+    ...config,
+    steps: await Promise.all(
+      steps.map(async (step) => resolveCompactStepReferences(flow, toJsonRecord(step)))
+    ),
   }
 }
 
@@ -306,9 +410,15 @@ async function persistRunArtifacts(runId: string, files: string[]) {
 async function executeFlowRun(
   flow: Flow,
   payload: JsonRecord,
-  options: { browserMode: BrowserMode; allowHeadfulFallback: boolean; resolvedMode: ExecutionMode }
+  options: {
+    browserMode: BrowserMode
+    allowHeadfulFallback: boolean
+    resolvedMode: ExecutionMode
+    runtimeConfigOverride?: JsonRecord
+  }
 ) {
-  const workflow = parseWorkflowDefinition(buildExecutableFlowConfig(flow))
+  const runtimeConfig = options.runtimeConfigOverride ?? await resolveFlowRuntimeConfig(flow)
+  const workflow = parseWorkflowDefinition(buildExecutableFlowConfig(flow, runtimeConfig))
   const resolvedOutputPath =
     typeof payload.outputPath === "string" ? resolveRunOutputPath(flow.id, payload.outputPath) : undefined
 
@@ -350,8 +460,22 @@ export async function enqueueRealFlowRun(
     triggerReason?: "manual" | "schedule"
   }
 ) {
+  const existingRun = await prisma.scrapingRun.findFirst({
+    where: {
+      flowId: flow.id,
+      status: { in: ["pending", "running"] },
+    },
+  })
+
+  if (existingRun) {
+    throw new Error(
+      `Ya existe una ejecucion en curso para "${flow.name}". Espera a que termine antes de iniciar una nueva.`
+    )
+  }
+
   const job = await ensureFlowJob(flow)
-  const resolvedMode = resolveExecutionMode(flow.config)
+  const runtimeConfig = await resolveFlowRuntimeConfig(flow)
+  const resolvedMode = resolveExecutionMode(runtimeConfig)
   const triggerReason = options?.triggerReason ?? "manual"
 
   const run = await prisma.scrapingRun.create({
@@ -390,6 +514,7 @@ export async function enqueueRealFlowRun(
       payload: {
         flowId: flow.id,
         resolvedMode,
+        runtimeConfig,
         profile: flow.defaultRunProfile,
         concurrency: resolvedMode === "flat" ? flow.defaultConcurrency : undefined,
         browserMode: "headless",
@@ -408,6 +533,7 @@ export async function enqueueRealFlowRun(
 
 export async function executeDebugFlowRun(flow: Flow) {
   const job = await ensureFlowJob(flow)
+  const runtimeConfig = await resolveFlowRuntimeConfig(flow)
 
   const run = await prisma.scrapingRun.create({
     data: {
@@ -443,6 +569,7 @@ export async function executeDebugFlowRun(flow: Flow) {
         browserMode: "headful",
         allowHeadfulFallback: false,
         resolvedMode: "graph",
+        runtimeConfigOverride: runtimeConfig,
       }
     )
 
@@ -527,6 +654,7 @@ export async function processNextScrapingTaskService(workerId: string) {
 
     const payload = toJsonRecord(pendingTask.payload)
     const resolvedMode = (payload.resolvedMode as ExecutionMode | undefined) ?? "graph"
+    const runtimeConfigOverride = toJsonRecord(payload.runtimeConfig)
     const execution = await executeFlowRun(
       flow,
       payload,
@@ -534,6 +662,7 @@ export async function processNextScrapingTaskService(workerId: string) {
         browserMode: "headless",
         allowHeadfulFallback: false,
         resolvedMode,
+        runtimeConfigOverride: Object.keys(runtimeConfigOverride).length > 0 ? runtimeConfigOverride : undefined,
       }
     )
 

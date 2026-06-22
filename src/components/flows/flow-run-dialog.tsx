@@ -1,12 +1,13 @@
 "use client"
 
 import Link from "next/link"
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { ModalWrapper } from "@/components/modals/modal-wrapper"
 import { Button } from "@/components/ui/button"
+import { BadgeStatus } from "@/components/badge-status"
 import type { Flujo } from "@/lib/store"
-import { useLaunchFlowRun } from "@/hooks/queries"
+import { useLaunchFlowRun, useRun } from "@/hooks/queries"
 
 type FlowRunDialogProps = {
   flow: Flujo | null
@@ -17,6 +18,35 @@ type FlowRunDialogProps = {
 export function FlowRunDialog({ flow, open, onOpenChange }: FlowRunDialogProps) {
   const launchFlowRun = useLaunchFlowRun()
   const [createdRunId, setCreatedRunId] = useState<string | null>(null)
+  const [resolvedMode, setResolvedMode] = useState<"graph" | "flat" | null>(null)
+  const completionNotified = useRef(false)
+
+  const { data: run } = useRun(createdRunId ?? "", {
+    enabled: Boolean(createdRunId),
+  })
+
+  useEffect(() => {
+    if (!run || completionNotified.current) return
+    if (run.status === "succeeded") {
+      completionNotified.current = true
+      toast.success("Ejecucion completada", {
+        description: `El flujo "${flow?.name}" se ejecuto correctamente en modo ${resolvedMode === "flat" ? "Flat batch" : "Normal"}.`,
+      })
+    } else if (run.status === "failed") {
+      completionNotified.current = true
+      toast.error("Ejecucion fallida", {
+        description: run.errorMessage ?? `El flujo "${flow?.name}" fallo durante la ejecucion.`,
+      })
+    }
+  }, [run?.status, run?.errorMessage, flow?.name, resolvedMode])
+
+  useEffect(() => {
+    if (!open) {
+      setCreatedRunId(null)
+      setResolvedMode(null)
+      completionNotified.current = false
+    }
+  }, [open])
 
   async function handleLaunch() {
     if (!flow) return
@@ -27,9 +57,7 @@ export function FlowRunDialog({ flow, open, onOpenChange }: FlowRunDialogProps) 
       })
 
       setCreatedRunId(result.runId)
-      toast.success("Ejecucion enviada a segundo plano", {
-        description: `Centinela resolvio el modo ${result.resolvedMode === "flat" ? "Flat batch" : "Normal"} para "${flow.name}".`,
-      })
+      setResolvedMode(result.resolvedMode)
     } catch (error) {
       toast.error("No fue posible ejecutar el flujo", {
         description: error instanceof Error ? error.message : "Intenta nuevamente en unos segundos.",
@@ -37,11 +65,16 @@ export function FlowRunDialog({ flow, open, onOpenChange }: FlowRunDialogProps) 
     }
   }
 
+  const isPolling = createdRunId && run && (run.status === "pending" || run.status === "running")
+  const isFinished = run && (run.status === "succeeded" || run.status === "failed" || run.status === "cancelled")
+
   return (
     <ModalWrapper
       open={open}
       onClose={() => {
         setCreatedRunId(null)
+        setResolvedMode(null)
+        completionNotified.current = false
         onOpenChange(false)
       }}
       title={flow ? `Ejecutar ${flow.name}` : "Ejecutar flujo"}
@@ -57,11 +90,37 @@ export function FlowRunDialog({ flow, open, onOpenChange }: FlowRunDialogProps) 
         </div>
 
         {createdRunId ? (
-          <div className="grid gap-2">
+          <div className="grid gap-3">
+            {isPolling && (
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-border border-t-foreground" />
+                Ejecutando en segundo plano...
+              </div>
+            )}
+            {isFinished && (
+              <div className="flex items-center gap-2">
+                <BadgeStatus variant={run.status === "succeeded" ? "green" : "red"}>
+                  {run.status === "succeeded" ? "Completado" : "Fallido"}
+                </BadgeStatus>
+                {resolvedMode && (
+                  <BadgeStatus variant="blue">
+                    {resolvedMode === "flat" ? "Flat batch" : "Normal"}
+                  </BadgeStatus>
+                )}
+              </div>
+            )}
+            {run?.errorMessage && (
+              <p className="text-sm text-red-600">{run.errorMessage}</p>
+            )}
             <Button asChild className="w-full">
-              <Link href={`/runs/${createdRunId}`}>Ver run creado</Link>
+              <Link href={`/runs/${createdRunId}`}>Ver run</Link>
             </Button>
-            <Button variant="outline" className="w-full" onClick={() => onOpenChange(false)}>
+            <Button variant="outline" className="w-full" onClick={() => {
+              setCreatedRunId(null)
+              setResolvedMode(null)
+              completionNotified.current = false
+              onOpenChange(false)
+            }}>
               Cerrar
             </Button>
           </div>

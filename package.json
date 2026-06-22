@@ -11,9 +11,10 @@
     "start": "concurrently --names web,scraping,scheduler --prefix-colors blue,green,yellow \"next start\" \"pnpm dev:scraping-worker\" \"pnpm dev:scheduler\"",
     "lint": "eslint",
     "db:rebuild": "pnpm prisma migrate reset --force",
-    "scraping:workflow:run": "pnpm --dir packages/scraping-engine workflow:run",
-    "scraping:scrape:config": "pnpm --dir packages/scraping-engine scrape:config",
-    "test:scraping": "pnpm --dir packages/scraping-engine test"
+    "scraping:workflow:run": "node scripts/run-scraping-engine.cjs tsx --tsconfig ../../tsconfig.scraping-engine.json src/run-workflow.ts",
+    "scraping:scrape:config": "node scripts/run-scraping-engine.cjs tsx --tsconfig ../../tsconfig.scraping-engine.json src/run-config.ts",
+    "test:scraping": "node scripts/run-scraping-engine.cjs vitest run --config ../../vitest.scraping.config.ts",
+    "test:scraping:real": "node scripts/run-scraping-engine.cjs vitest run --config ../../vitest.scraping.config.ts tests/real-executors.e2e.test.ts"
   },
   "dependencies": {
     "@auth/prisma-adapter": "^2.11.2",
@@ -64,6 +65,10 @@
     "onlyBuiltDependencies": [
       "@prisma/engines",
       "prisma"
+    ],
+    "ignoredBuiltDependencies": [
+      "sharp",
+      "unrs-resolver"
     ]
   },
   "devDependencies": {
@@ -79,6 +84,7 @@
     "eslint-config-next": "16.2.9",
     "tailwindcss": "^4",
     "tsx": "^4.22.4",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^3.2.4"
   }
 }

@@ -10,8 +10,12 @@
     "forceConsistentCasingInFileNames": true,
     "resolveJsonModule": true,
     "declaration": false,
-    "outDir": "dist",
-    "rootDir": "."
+    "outDir": "packages/scraping-engine/dist",
+    "rootDir": "packages/scraping-engine"
   },
-  "include": ["src/**/*.ts", "packages/**/*.ts", "tests/**/*.ts"]
+  "include": [
+    "packages/scraping-engine/src/**/*.ts",
+    "packages/scraping-engine/packages/**/*.ts",
+    "packages/scraping-engine/tests/**/*.ts"
+  ]
 }

@@ -4,7 +4,6 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: process.cwd(),
   },
-  transpilePackages: ["@centinela/scraping-engine"],
   serverExternalPackages: [
     "@aws-sdk/client-s3",
     "amqplib",

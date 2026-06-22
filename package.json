@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "concurrently --names web,scraping,scheduler --prefix-colors blue,green,yellow \"pnpm dev:web\" \"pnpm dev:scraping-worker\" \"pnpm dev:scheduler\"",
-    "dev:web": "next dev",
+    "dev:web": "next dev --webpack",
     "dev:scraping-worker": "tsx src/workers/scraping-worker.ts",
     "dev:scheduler": "tsx src/workers/task-scheduler-worker.ts",
     "build": "next build",

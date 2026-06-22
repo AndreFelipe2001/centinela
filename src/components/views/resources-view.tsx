@@ -11,12 +11,24 @@ import { SectionHeader } from "@/components/section-header"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
 import { useAsignaciones, useCreateResource, useDeleteResource, useGroups, usePerfiles, useResourcesPaginated, useUpdateResource } from "@/hooks/queries"
 import { tienePermisoGlobal } from "@/lib/permissions"
 import { RESOURCE_TYPES, getResourceType } from "@/lib/resource-types"
 import { useStore } from "@/lib/store"
 import { DEFAULT_PAGE_SIZE } from "@/lib/pagination"
 import type { Resource } from "@/lib/store"
+
+function normalizeValue(input: string) {
+  return input.trim().replace(/,+$/, "").trim()
+}
+
+function parseBulkValues(input: string) {
+  return input
+    .split(/[\r\n,;]+/)
+    .map(normalizeValue)
+    .filter(Boolean)
+}
 
 export function ResourcesView() {
   const { currentUserId } = useStore()
@@ -49,6 +61,7 @@ export function ResourcesView() {
   const [selectedGroupIds, setSelectedGroupIds] = useState<string[]>([])
   const [valueSearch, setValueSearch] = useState("")
   const [newValueText, setNewValueText] = useState("")
+  const [bulkValueText, setBulkValueText] = useState("")
   const [editingValueIdx, setEditingValueIdx] = useState<number | null>(null)
   const [editingValueText, setEditingValueText] = useState("")
 
@@ -66,6 +79,7 @@ export function ResourcesView() {
     setSelectedGroupIds([])
     setValueSearch("")
     setNewValueText("")
+    setBulkValueText("")
     setEditingValueIdx(null)
     setEditingValueText("")
     setModalOpen(true)
@@ -82,6 +96,7 @@ export function ResourcesView() {
     setSelectedGroupIds(r.groupIds ?? [])
     setValueSearch("")
     setNewValueText("")
+    setBulkValueText("")
     setEditingValueIdx(null)
     setEditingValueText("")
     setModalOpen(true)
@@ -94,11 +109,32 @@ export function ResourcesView() {
   }, [values, valueSearch])
 
   const addValue = useCallback(() => {
-    const trimmed = newValueText.trim()
+    const trimmed = normalizeValue(newValueText)
     if (!trimmed) return
-    setValues((prev) => [...prev, trimmed])
+    setValues((prev) => (prev.includes(trimmed) ? prev : [...prev, trimmed]))
     setNewValueText("")
   }, [newValueText])
+
+  const addBulkValues = useCallback(() => {
+    const parsed = parseBulkValues(bulkValueText)
+    if (parsed.length === 0) return
+
+    setValues((prev) => {
+      const next = [...prev]
+      const seen = new Set(prev.map((value) => value.toLowerCase()))
+
+      for (const value of parsed) {
+        const key = value.toLowerCase()
+        if (seen.has(key)) continue
+        seen.add(key)
+        next.push(value)
+      }
+
+      return next
+    })
+
+    setBulkValueText("")
+  }, [bulkValueText])
 
   const startEditValue = useCallback((idx: number) => {
     setEditingValueIdx(idx)
@@ -107,7 +143,7 @@ export function ResourcesView() {
 
   const saveEditValue = useCallback(() => {
     if (editingValueIdx === null) return
-    const trimmed = editingValueText.trim()
+    const trimmed = normalizeValue(editingValueText)
     if (!trimmed) {
       cancelEditValue()
       return
@@ -149,12 +185,24 @@ export function ResourcesView() {
       parsed = rows
         .map((row) => {
           const first = Object.values(row)[0]
-          return first != null ? String(first).trim() : ""
+          return first != null ? normalizeValue(String(first)) : ""
         })
         .filter(Boolean)
     }
 
-    setValues((prev) => [...prev, ...parsed])
+    setValues((prev) => {
+      const next = [...prev]
+      const seen = new Set(prev.map((value) => value.toLowerCase()))
+
+      for (const value of parsed) {
+        const key = value.toLowerCase()
+        if (seen.has(key)) continue
+        seen.add(key)
+        next.push(value)
+      }
+
+      return next
+    })
   }, [])
 
   const handleFileChange = useCallback(
@@ -389,6 +437,31 @@ export function ResourcesView() {
                   className="hidden"
                 />
               </label>
+            </div>
+
+            <div className="grid gap-2 rounded-xl border border-border bg-muted/20 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-sm font-medium">Pegado masivo</p>
+                  <p className="text-xs text-muted-foreground">
+                    Pega multiples valores separados por linea, coma o punto y coma.
+                  </p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={addBulkValues}
+                  disabled={parseBulkValues(bulkValueText).length === 0}
+                >
+                  Cargar lote
+                </Button>
+              </div>
+              <Textarea
+                value={bulkValueText}
+                onChange={(e) => setBulkValueText(e.target.value)}
+                placeholder={"110013343066202500125001100133,\n110013343058202500135001100133,\n110013343066202500117001100133"}
+                className="min-h-28 font-mono text-sm"
+              />
             </div>
 
             <div className="flex gap-2">

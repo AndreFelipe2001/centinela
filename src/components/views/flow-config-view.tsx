@@ -69,6 +69,11 @@ type MonacoWithJson = MonacoModule & {
 
 function detectJsonContext(textUntilCursor: string) {
   const contexts = [
+    { name: "export-diff", index: textUntilCursor.lastIndexOf('"diff"') },
+    { name: "export-cleanup", index: textUntilCursor.lastIndexOf('"cleanup"') },
+    { name: "export-download", index: textUntilCursor.lastIndexOf('"download"') },
+    { name: "export-persist", index: textUntilCursor.lastIndexOf('"persist"') },
+    { name: "export-options", index: textUntilCursor.lastIndexOf('"options"') },
     { name: "email-attachments", index: textUntilCursor.lastIndexOf('"attachments"') },
     { name: "email", index: textUntilCursor.lastIndexOf('"email"') },
     { name: "pipe", index: textUntilCursor.lastIndexOf('"pipe"') },
@@ -336,6 +341,11 @@ export function FlowConfigView({ flowId }: { flowId: string }) {
                     <li>Usa `compact-workflow-template` para arrancar con la sintaxis corta.</li>
                     <li>Centinela completa automaticamente `id`, `name` y la carpeta de salida usando el flujo actual.</li>
                     <li>Usa `step-resource` para referenciar un recurso template y evitar repetir `template`, `param` y `values`.</li>
+                    <li>Usa `export-persisted` o `export-persisted-diff` para guardar filas en BD y reconstruir descargas.</li>
+                    <li>`compareBy` define la identidad del registro y es obligatorio si activas `persist.enabled`.</li>
+                    <li>`download.source: "database"` permite descargar el export desde la ultima version persistida.</li>
+                    <li>`cleanup.deleteFileAfterRun: "when_persisted_or_emailed"` elimina el archivo cuando ya quedo persistido o enviado.</li>
+                    <li>El diff avanzado agrega una columna `Estado registro` y puede resaltar celdas cambiadas en XLSX.</li>
                     <li>Usa `step-email-with-resource` para enviar correos usando recursos tipo `email` y la configuracion SMTP global.</li>
                     <li>Los adjuntos automáticos del nodo `email` pueden tomar `exports: "last"` o `exports: "all"`.</li>
                     <li>El nodo `email` acepta `retryAttempts` y para notificaciones finales se recomienda `onError: "continue"` para no detener el flow.</li>

@@ -4,8 +4,8 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { chromium, type Browser, type BrowserContext, type Download, type Frame, type FrameLocator, type Page } from "playwright";
-import { utils as xlsxUtils, writeFile as writeXlsxFile } from "xlsx";
 import { z } from "zod";
+import { buildExportWorkbookBuffer, normalizeRows } from "./export-utils";
 
 const interpolationPattern = /\{\{\s*([^}]+)\s*\}\}/g;
 
@@ -141,13 +141,37 @@ const downloadFileNodeSchema = commonNodeSchema.extend({
   })
 });
 
+const exportFileOptionsSchema = z.object({
+  persist: z.object({
+    enabled: z.boolean().default(false),
+    compareBy: z.array(z.string()).default([])
+  }).default({ enabled: false, compareBy: [] }),
+  download: z.object({
+    source: z.enum(["file", "database"]).default("file")
+  }).default({ source: "file" }),
+  cleanup: z.object({
+    deleteFileAfterRun: z.enum(["never", "when_persisted_or_emailed"]).default("never")
+  }).default({ deleteFileAfterRun: "never" }),
+  diff: z.object({
+    enabled: z.boolean().default(false),
+    statusColumn: z.string().default("Estado registro"),
+    highlightUpdatedCells: z.boolean().default(false)
+  }).default({ enabled: false, statusColumn: "Estado registro", highlightUpdatedCells: false })
+}).default({
+  persist: { enabled: false, compareBy: [] },
+  download: { source: "file" },
+  cleanup: { deleteFileAfterRun: "never" },
+  diff: { enabled: false, statusColumn: "Estado registro", highlightUpdatedCells: false }
+});
+
 const exportFileNodeSchema = commonNodeSchema.extend({
   type: z.literal("export-file"),
   config: z.object({
     dataVariable: z.string(),
     format: z.enum(["json", "xlsx"]),
     filename: z.string(),
-    outputVariable: z.string().optional()
+    outputVariable: z.string().optional(),
+    options: exportFileOptionsSchema
   })
 });
 
@@ -274,6 +298,23 @@ const compactStepSchema: z.ZodType<
       as: "json" | "xlsx";
       file: string;
       out?: string;
+      options?: {
+        persist?: {
+          enabled?: boolean;
+          compareBy?: string[];
+        };
+        download?: {
+          source?: "file" | "database";
+        };
+        cleanup?: {
+          deleteFileAfterRun?: "never" | "when_persisted_or_emailed";
+        };
+        diff?: {
+          enabled?: boolean;
+          statusColumn?: string;
+          highlightUpdatedCells?: boolean;
+        };
+      };
     }
   | {
       email: {
@@ -361,7 +402,8 @@ const compactStepSchema: z.ZodType<
       export: z.string(),
       as: z.enum(["json", "xlsx"]),
       file: z.string(),
-      out: z.string().optional()
+      out: z.string().optional(),
+      options: exportFileOptionsSchema.optional()
     }),
     z.object({
       email: emailNodeConfigSchema
@@ -471,7 +513,10 @@ export type CapturedExport = {
   filename: string;
   outputVariable?: string;
   data: unknown;
+  options: ExportFileOptions;
 };
+
+export type ExportFileOptions = z.infer<typeof exportFileOptionsSchema>;
 
 export type ExportedOutputFile = {
   path: string;
@@ -479,6 +524,8 @@ export type ExportedOutputFile = {
   format: "json" | "xlsx";
   filename: string;
   outputVariable?: string;
+  data: Record<string, unknown>[];
+  options: ExportFileOptions;
 };
 
 export type WorkflowEmailNodeConfig = z.infer<typeof emailNodeConfigSchema>;
@@ -575,6 +622,7 @@ export type FlatExecutionSummary = {
   postArtifacts?: string[];
   postTraces?: ExecutionTrace[];
   postEmailEvents?: WorkflowEmailEvent[];
+  exportedOutputs: ExportedOutputFile[];
 };
 
 type CompactWorkflowDefinition = z.infer<typeof compactWorkflowSchema>;
@@ -914,21 +962,6 @@ function setVariable(context: ExecutionContext, key: string, value: unknown): vo
   context.variables[key] = value;
 }
 
-function normalizeRows(data: unknown): Record<string, unknown>[] {
-  const rows = ensureArray(data);
-  return rows.map((row) => {
-    if (row && typeof row === "object" && !Array.isArray(row)) {
-      return Object.fromEntries(
-        Object.entries(row).map(([key, value]) => [
-          key,
-          value !== null && typeof value === "object" ? JSON.stringify(value) : value
-        ])
-      );
-    }
-    return { value: row };
-  });
-}
-
 function buildOutputPath(context: ExecutionContext, filenameTemplate: string, format: "json" | "xlsx"): string {
   const resolvedFilename = interpolateTemplate(filenameTemplate, context);
   const filename = resolvedFilename.endsWith(`.${format}`) ? resolvedFilename : `${resolvedFilename}.${format}`;
@@ -1136,7 +1169,8 @@ function compileCompactSteps(
           dataVariable: step.export,
           format: step.as,
           filename: step.file,
-          outputVariable: step.out
+          outputVariable: step.out,
+          options: exportFileOptionsSchema.parse(step.options ?? {})
         }
       });
       compiled = { startId: id, endIds: [id] };
@@ -1519,6 +1553,7 @@ class DownloadFileHandler implements NodeHandler<z.infer<typeof downloadFileNode
 class ExportFileHandler implements NodeHandler<z.infer<typeof exportFileNodeSchema>> {
   async execute(node: z.infer<typeof exportFileNodeSchema>, context: ExecutionContext): Promise<NodeExecutionResult> {
     const data = resolveVariableReference(node.config.dataVariable, context);
+    const normalizedRows = normalizeRows(data);
 
     if (context.suppressExports) {
       const capture: CapturedExport = {
@@ -1526,7 +1561,8 @@ class ExportFileHandler implements NodeHandler<z.infer<typeof exportFileNodeSche
         format: node.config.format,
         filename: node.config.filename,
         outputVariable: node.config.outputVariable,
-        data
+        data,
+        options: node.config.options
       };
       context.capturedExports ??= [];
       context.capturedExports.push(capture);
@@ -1542,10 +1578,12 @@ class ExportFileHandler implements NodeHandler<z.infer<typeof exportFileNodeSche
     if (node.config.format === "json") {
       writeFileSync(outputPath, JSON.stringify(data, null, 2), "utf8");
     } else {
-      const workbook = xlsxUtils.book_new();
-      const worksheet = xlsxUtils.json_to_sheet(normalizeRows(data));
-      xlsxUtils.book_append_sheet(workbook, worksheet, "Data");
-      writeXlsxFile(workbook, outputPath);
+      const workbookBuffer = await buildExportWorkbookBuffer({
+        rows: normalizedRows.map((row) => ({
+          data: row
+        }))
+      });
+      writeFileSync(outputPath, Buffer.from(workbookBuffer));
     }
 
     context.outputs.files.push(outputPath);
@@ -1554,7 +1592,9 @@ class ExportFileHandler implements NodeHandler<z.infer<typeof exportFileNodeSche
       dataVariable: node.config.dataVariable,
       format: node.config.format,
       filename: outputPath.split(/[\\/]/).at(-1) ?? node.config.filename,
-      outputVariable: node.config.outputVariable
+      outputVariable: node.config.outputVariable,
+      data: normalizedRows,
+      options: node.config.options
     });
     if (node.config.outputVariable) {
       setVariable(context, node.config.outputVariable, outputPath);
@@ -1916,6 +1956,7 @@ type FlatExportTarget = {
   format: "json" | "xlsx";
   filename: string;
   outputVariable?: string;
+  options: ExportFileOptions;
 };
 
 type FlattenedWorkflow = {
@@ -2022,7 +2063,8 @@ function getExportTarget(workflow: WorkflowDefinition, bodyNodeIds: Set<string>,
       dataVariable: nextNode.config.dataVariable,
       format: nextNode.config.format,
       filename: nextNode.config.filename,
-      outputVariable: nextNode.config.outputVariable
+      outputVariable: nextNode.config.outputVariable,
+      options: nextNode.config.options
     };
   }
 
@@ -2032,13 +2074,15 @@ function getExportTarget(workflow: WorkflowDefinition, bodyNodeIds: Set<string>,
       dataVariable: bodyExport.config.dataVariable,
       format: bodyExport.config.format,
       filename: bodyExport.config.filename,
-      outputVariable: bodyExport.config.outputVariable
+      outputVariable: bodyExport.config.outputVariable,
+      options: bodyExport.config.options
     };
   }
 
   return {
     format: "json",
-    filename: `${workflow.id}-flat-{{__runId}}`
+    filename: `${workflow.id}-flat-{{__runId}}`,
+    options: exportFileOptionsSchema.parse({})
   };
 }
 
@@ -2151,7 +2195,7 @@ async function writeFlatAggregate(
   exportTarget: FlatExportTarget,
   results: FlatItemResult[],
   explicitOutputPath?: string
-): Promise<string> {
+): Promise<ExportedOutputFile> {
   const tempContext: ExecutionContext = {
     runId: summaryRunId,
     workflow,
@@ -2170,10 +2214,12 @@ async function writeFlatAggregate(
   mkdirSync(dirname(outputPath), { recursive: true });
 
   if (exportTarget.format === "xlsx") {
-    const workbook = xlsxUtils.book_new();
-    const worksheet = xlsxUtils.json_to_sheet(normalizeRows(successfulRows));
-    xlsxUtils.book_append_sheet(workbook, worksheet, "Data");
-    writeXlsxFile(workbook, outputPath);
+    const workbookBuffer = await buildExportWorkbookBuffer({
+      rows: normalizeRows(successfulRows).map((row) => ({
+        data: row
+      }))
+    });
+    writeFileSync(outputPath, Buffer.from(workbookBuffer));
   } else {
     writeFileSync(
       outputPath,
@@ -2190,7 +2236,15 @@ async function writeFlatAggregate(
     );
   }
 
-  return outputPath;
+  return {
+    path: outputPath,
+    dataVariable: exportTarget.dataVariable ?? "results",
+    format: exportTarget.format,
+    filename: outputPath.split(/[\\/]/).at(-1) ?? exportTarget.filename,
+    outputVariable: exportTarget.outputVariable,
+    data: normalizeRows(successfulRows),
+    options: exportTarget.options
+  };
 }
 
 export class FlatWorkflowRunner {
@@ -2310,14 +2364,13 @@ export class FlatWorkflowRunner {
         throw new Error("Unreachable flat runner retry state");
       });
 
-      const outputPath = await writeFlatAggregate(runId, this.workflow, flattened.exportTarget, results, this.options.outputPath);
+      const aggregateExport = await writeFlatAggregate(runId, this.workflow, flattened.exportTarget, results, this.options.outputPath);
       let postArtifacts: string[] = [];
       let postTraces: ExecutionTrace[] = [];
       let postEmailEvents: WorkflowEmailEvent[] = [];
 
       if (flattened.postWorkflow) {
         const successfulRows = results.filter((item) => item.status === "succeeded").map((item) => item.output);
-        const aggregateFilename = outputPath.split(/[\\/]/).at(-1) ?? flattened.exportTarget.filename;
         const postContext: ExecutionContext = {
           runId,
           workflow: flattened.postWorkflow,
@@ -2325,21 +2378,13 @@ export class FlatWorkflowRunner {
             ...cloneJson(flattened.postWorkflow.variables),
             ...cloneJson(flattened.sharedVariables),
             ...(flattened.exportTarget.dataVariable ? { [flattened.exportTarget.dataVariable]: successfulRows } : {}),
-            ...(flattened.exportTarget.outputVariable ? { [flattened.exportTarget.outputVariable]: outputPath } : {})
+            ...(flattened.exportTarget.outputVariable ? { [flattened.exportTarget.outputVariable]: aggregateExport.path } : {})
           },
           traces: [],
           emailEvents: [],
           outputs: {
-            files: [outputPath],
-            exports: [
-              {
-                path: outputPath,
-                dataVariable: flattened.exportTarget.dataVariable ?? "results",
-                format: flattened.exportTarget.format,
-                filename: aggregateFilename,
-                outputVariable: flattened.exportTarget.outputVariable
-              }
-            ]
+            files: [aggregateExport.path],
+            exports: [aggregateExport]
           },
           outputDirectory: resolve(flattened.postWorkflow.output.directory),
           preferredHeadless: this.options.headless ?? true,
@@ -2352,7 +2397,7 @@ export class FlatWorkflowRunner {
           sendEmail: this.options.sendEmail
         });
         const resultContext = await engine.runWithContext(postContext);
-        postArtifacts = resultContext.outputs.files.filter((filePath) => filePath !== outputPath);
+        postArtifacts = resultContext.outputs.files.filter((filePath) => filePath !== aggregateExport.path);
         postTraces = resultContext.traces;
         postEmailEvents = resultContext.emailEvents ?? [];
       }
@@ -2373,12 +2418,13 @@ export class FlatWorkflowRunner {
         succeeded: results.filter((item) => item.status === "succeeded").length,
         failed: results.filter((item) => item.status === "failed").length,
         skipped: 0,
-        outputPath,
+        outputPath: aggregateExport.path,
         results,
         errorSummary,
         postArtifacts,
         postTraces,
-        postEmailEvents
+        postEmailEvents,
+        exportedOutputs: [aggregateExport]
       };
     } finally {
       await browserPool.closeAll();

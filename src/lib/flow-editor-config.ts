@@ -185,6 +185,49 @@ const compactStepSchemas = [
       as: { type: "string", enum: ["xlsx", "json", "csv"] },
       file: { type: "string" },
       out: { type: "string" },
+      options: {
+        type: "object",
+        properties: {
+          persist: {
+            type: "object",
+            properties: {
+              enabled: { type: "boolean" },
+              compareBy: {
+                type: "array",
+                items: { type: "string" },
+              },
+            },
+            additionalProperties: false,
+          },
+          download: {
+            type: "object",
+            properties: {
+              source: { type: "string", enum: ["file", "database"] },
+            },
+            additionalProperties: false,
+          },
+          cleanup: {
+            type: "object",
+            properties: {
+              deleteFileAfterRun: {
+                type: "string",
+                enum: ["never", "when_persisted_or_emailed"],
+              },
+            },
+            additionalProperties: false,
+          },
+          diff: {
+            type: "object",
+            properties: {
+              enabled: { type: "boolean" },
+              statusColumn: { type: "string" },
+              highlightUpdatedCells: { type: "boolean" },
+            },
+            additionalProperties: false,
+          },
+        },
+        additionalProperties: false,
+      },
     },
     additionalProperties: false,
   },
@@ -552,6 +595,165 @@ export const flowJsonSnippets = [
 }`,
     documentation: "Exporta una variable a archivo.",
     context: "steps",
+  },
+  {
+    label: "export-persisted",
+    insertText: `{
+  "export": "$1",
+  "as": "xlsx",
+  "file": "$2",
+  "out": "$3",
+  "options": {
+    "persist": {
+      "enabled": true,
+      "compareBy": ["$4"]
+    },
+    "download": {
+      "source": "database"
+    }
+  }
+}`,
+    documentation: "Persistencia en BD con descarga reconstruida desde database.",
+    context: "steps",
+  },
+  {
+    label: "export-persisted-diff",
+    insertText: `{
+  "export": "$1",
+  "as": "xlsx",
+  "file": "$2",
+  "out": "$3",
+  "options": {
+    "persist": {
+      "enabled": true,
+      "compareBy": ["$4"]
+    },
+    "download": {
+      "source": "database"
+    },
+    "cleanup": {
+      "deleteFileAfterRun": "when_persisted_or_emailed"
+    },
+    "diff": {
+      "enabled": true,
+      "statusColumn": "Estado registro",
+      "highlightUpdatedCells": true
+    }
+  }
+}`,
+    documentation: "Export avanzado con diff visual, descarga desde BD y limpieza del archivo fisico.",
+    context: "steps",
+  },
+  {
+    label: "export-options",
+    insertText: `"options": {
+  "persist": {
+    "enabled": true,
+    "compareBy": ["$1"]
+  },
+  "download": {
+    "source": "database"
+  },
+  "cleanup": {
+    "deleteFileAfterRun": "when_persisted_or_emailed"
+  },
+  "diff": {
+    "enabled": true,
+    "statusColumn": "Estado registro",
+    "highlightUpdatedCells": true
+  }
+}`,
+    documentation: "Bloque completo de opciones avanzadas para el nodo export.",
+    context: "steps",
+  },
+  {
+    label: "export-persist",
+    insertText: `"persist": {
+  "enabled": true,
+  "compareBy": ["$1"]
+}`,
+    documentation: "Activa persistencia y define las columnas clave para diff.",
+    context: "export-options",
+  },
+  {
+    label: "export-download",
+    insertText: `"download": {
+  "source": "database"
+}`,
+    documentation: "Controla si la descarga sale del archivo o se reconstruye desde BD.",
+    context: "export-options",
+  },
+  {
+    label: "export-cleanup",
+    insertText: `"cleanup": {
+  "deleteFileAfterRun": "when_persisted_or_emailed"
+}`,
+    documentation: "Limpieza del archivo fisico al final del run.",
+    context: "export-options",
+  },
+  {
+    label: "export-diff",
+    insertText: `"diff": {
+  "enabled": true,
+  "statusColumn": "Estado registro",
+  "highlightUpdatedCells": true
+}`,
+    documentation: "Activa columna de estado y resaltado visual de celdas actualizadas.",
+    context: "export-options",
+  },
+  {
+    label: "persist-enabled",
+    insertText: `"enabled": true`,
+    documentation: "Activa persistencia de filas exportadas en la base de datos.",
+    context: "export-persist",
+  },
+  {
+    label: "persist-compare-by",
+    insertText: `"compareBy": ["$1"]`,
+    documentation: "Define la identidad logica del registro, por ejemplo `Radicado`.",
+    context: "export-persist",
+  },
+  {
+    label: "download-source-database",
+    insertText: `"source": "database"`,
+    documentation: "Descarga reconstruida desde la ultima version persistida.",
+    context: "export-download",
+  },
+  {
+    label: "download-source-file",
+    insertText: `"source": "file"`,
+    documentation: "Descarga tradicional desde el archivo fisico del run.",
+    context: "export-download",
+  },
+  {
+    label: "cleanup-never",
+    insertText: `"deleteFileAfterRun": "never"`,
+    documentation: "Nunca elimina el archivo fisico.",
+    context: "export-cleanup",
+  },
+  {
+    label: "cleanup-when-persisted-or-emailed",
+    insertText: `"deleteFileAfterRun": "when_persisted_or_emailed"`,
+    documentation: "Borra el archivo si fue persistido o adjuntado con exito.",
+    context: "export-cleanup",
+  },
+  {
+    label: "diff-enabled",
+    insertText: `"enabled": true`,
+    documentation: "Activa clasificacion Nuevo, Actualizado e Igual.",
+    context: "export-diff",
+  },
+  {
+    label: "diff-status-column",
+    insertText: `"statusColumn": "Estado registro"`,
+    documentation: "Nombre de la primera columna de estado para el Excel reconstruido.",
+    context: "export-diff",
+  },
+  {
+    label: "diff-highlight-updated-cells",
+    insertText: `"highlightUpdatedCells": true`,
+    documentation: "Resalta solo las celdas modificadas cuando una fila cambia.",
+    context: "export-diff",
   },
   {
     label: "step-email-basic",

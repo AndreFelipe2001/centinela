@@ -17,14 +17,28 @@ const env = {
   CRAWLEE_STORAGE_DIR: process.env.CRAWLEE_STORAGE_DIR || scrapingStorageDir,
 }
 
+const rewrittenArgs = args
+  .filter((arg) => arg !== "--")
+  .map((arg) => {
+    if (arg === "../../tsconfig.scraping-engine.json") {
+      return resolve(rootDir, "tsconfig.scraping-engine.json")
+    }
+
+    if (arg === "../../vitest.scraping.config.ts") {
+      return resolve(rootDir, "vitest.scraping.config.ts")
+    }
+
+    return arg
+  })
+
 const packageManagerEntrypoint = process.env.npm_execpath
 const result = packageManagerEntrypoint
-  ? spawnSync(process.execPath, [packageManagerEntrypoint, "exec", tool, ...args], {
+  ? spawnSync(process.execPath, [packageManagerEntrypoint, "-C", rootDir, "exec", tool, ...rewrittenArgs], {
       cwd: engineDir,
       stdio: "inherit",
       env,
     })
-  : spawnSync(process.platform === "win32" ? "pnpm.cmd" : "pnpm", ["exec", tool, ...args], {
+  : spawnSync(process.platform === "win32" ? "pnpm.cmd" : "pnpm", ["-C", rootDir, "exec", tool, ...rewrittenArgs], {
       cwd: engineDir,
       stdio: "inherit",
       env,

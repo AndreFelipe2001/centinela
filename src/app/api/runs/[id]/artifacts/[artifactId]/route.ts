@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises"
 import { NextResponse } from "next/server"
 import { requireSession } from "@/lib/auth-guard"
 import { assertGlobalPermission } from "@/lib/server-permissions"
@@ -34,9 +33,7 @@ export async function GET(_request: Request, context: RouteContext) {
     return NextResponse.json({ error: "Artifact not found" }, { status: 404 })
   }
 
-  const file = await readFile(artifact.location)
-
-  return new NextResponse(file, {
+  return new NextResponse(artifact.bytes, {
     status: 200,
     headers: {
       "Content-Type": artifact.contentType || "application/octet-stream",

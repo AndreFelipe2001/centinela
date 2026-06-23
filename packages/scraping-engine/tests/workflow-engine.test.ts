@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { read, utils } from "xlsx";
@@ -14,6 +15,10 @@ import {
 } from "../src/workflow-engine.js";
 import { parseWorkflowRunArgs } from "../src/run-workflow.js";
 import { startLocalTarget } from "./helpers/local-target.js";
+
+const packageRoot = fileURLToPath(new URL("..", import.meta.url));
+const localSamaiWorkflowPath = fileURLToPath(new URL("../configs/workflows/local-samai-demo.json", import.meta.url));
+const samaiCompactWorkflowPath = fileURLToPath(new URL("../configs/workflows/samai-compact-template.json", import.meta.url));
 
 describe("workflow engine", () => {
   let target: Awaited<ReturnType<typeof startLocalTarget>>;
@@ -60,10 +65,10 @@ describe("workflow engine", () => {
   });
 
   it("executes a local SAMAI-style workflow and exports xlsx", async () => {
-    const outputDirectory = join(process.cwd(), "artifacts", "test-workflow");
+    const outputDirectory = join(packageRoot, "artifacts", "test-workflow");
     rmSync(outputDirectory, { recursive: true, force: true });
 
-    const raw = JSON.parse(readFileSync("configs/workflows/local-samai-demo.json", "utf8")) as Record<string, unknown>;
+    const raw = JSON.parse(readFileSync(localSamaiWorkflowPath, "utf8")) as Record<string, unknown>;
     raw.nodes = (raw.nodes as Array<Record<string, unknown>>).map((node) => {
       if (node.id !== "node-multilink") {
         return node;
@@ -102,7 +107,7 @@ describe("workflow engine", () => {
   }, 30000);
 
   it("parses compact syntax and compiles it into a runnable workflow", async () => {
-    const raw = JSON.parse(readFileSync("configs/workflows/samai-compact-template.json", "utf8")) as Record<string, unknown>;
+    const raw = JSON.parse(readFileSync(samaiCompactWorkflowPath, "utf8")) as Record<string, unknown>;
     const parsed = parseWorkflowDefinition(raw);
     expect(parsed.startNodeId).toBeTruthy();
     expect(parsed.nodes.length).toBeGreaterThan(0);
@@ -245,10 +250,10 @@ describe("workflow engine", () => {
   });
 
   it("flattens a local SAMAI-style workflow and exports a single aggregated file", async () => {
-    const outputDirectory = join(process.cwd(), "artifacts", "test-flat-workflow");
+    const outputDirectory = join(packageRoot, "artifacts", "test-flat-workflow");
     rmSync(outputDirectory, { recursive: true, force: true });
 
-    const raw = JSON.parse(readFileSync("configs/workflows/local-samai-demo.json", "utf8")) as Record<string, unknown>;
+    const raw = JSON.parse(readFileSync(localSamaiWorkflowPath, "utf8")) as Record<string, unknown>;
     raw.nodes = (raw.nodes as Array<Record<string, unknown>>).map((node) => {
       if (node.id !== "node-multilink") {
         return node;

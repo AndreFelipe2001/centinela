@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs"
+import { readFileSync } from "node:fs"
 import { extname, resolve } from "node:path"
 import { Prisma, type Flow, type Resource } from "@prisma/client"
 import { createId } from "@centinela/scraping-engine/packages/shared/src/platform"
@@ -6,6 +6,7 @@ import {
   FlatWorkflowRunner,
   parseWorkflowDefinition,
   type ExecutionContext,
+  type ExportedOutputFile,
   type FlatRunProfile,
   type WorkflowEmailAttempt,
   type WorkflowEmailEvent,
@@ -14,6 +15,11 @@ import {
 } from "@centinela/scraping-engine/src/workflow-engine"
 import { prisma } from "@/lib/prisma"
 import { sendResolvedWorkflowEmail, sendWorkflowEmail } from "@/services/email-service"
+import {
+  buildDownloadPayloadForArtifact,
+  cleanupExportFiles,
+  persistExportOutputsForRun,
+} from "@/services/flow-export-service"
 
 type JsonRecord = Record<string, unknown>
 type ResourceWithGroups = Resource & { groups: { id: string }[] }
@@ -52,12 +58,6 @@ function normalizePathSegment(value: string) {
 
 function getFlowOutputDirectory(flowId: string) {
   return resolve(DEFAULT_SCRAPING_OUTPUT_ROOT, normalizePathSegment(flowId))
-}
-
-function isWithinScrapingOutputRoot(filePath: string) {
-  const normalizedRoot = resolve(DEFAULT_SCRAPING_OUTPUT_ROOT).toLowerCase()
-  const normalizedPath = resolve(filePath).toLowerCase()
-  return normalizedPath === normalizedRoot || normalizedPath.startsWith(`${normalizedRoot}\\`) || normalizedPath.startsWith(`${normalizedRoot}/`)
 }
 
 function resolveRunOutputPath(flowId: string, outputPath?: string) {
@@ -465,7 +465,22 @@ async function ensureFlowJob(flow: Flow) {
   })
 }
 
-async function persistRunArtifacts(runId: string, files: string[]) {
+async function persistRunArtifacts(
+  runId: string,
+  files: string[],
+  exportedOutputs: ExportedOutputFile[],
+  persistedExportMetadata: Map<string, {
+    datasetId?: string
+    datasetVersionId?: string
+    persisted: boolean
+    downloadSource: "file" | "database"
+    cleanupPolicy: "never" | "when_persisted_or_emailed"
+    compareBy: string[]
+    diffEnabled: boolean
+    statusColumn: string
+    highlightUpdatedCells: boolean
+  }>
+) {
   if (files.length === 0) {
     return
   }
@@ -473,9 +488,12 @@ async function persistRunArtifacts(runId: string, files: string[]) {
   await prisma.scrapingArtifact.createMany({
     data: files.map((filePath) => {
       const contentType = detectContentType(filePath)
+      const exportMeta = exportedOutputs.find((item) => resolve(item.path) === resolve(filePath))
+      const persistedMeta = persistedExportMetadata.get(filePath)
       return {
         id: createId("artifact"),
         runId,
+        datasetVersionId: persistedMeta?.datasetVersionId,
         kind:
           contentType === "application/json"
             ? "json"
@@ -489,6 +507,12 @@ async function persistRunArtifacts(runId: string, files: string[]) {
         content: readArtifactContent(filePath, contentType),
         data: {
           filename: filePath.split(/[\\/]/).at(-1) ?? filePath,
+          dataVariable: exportMeta?.dataVariable ?? null,
+          outputVariable: exportMeta?.outputVariable ?? null,
+          downloadSource: persistedMeta?.downloadSource ?? "file",
+          persisted: persistedMeta?.persisted ?? false,
+          datasetId: persistedMeta?.datasetId ?? null,
+          datasetVersionId: persistedMeta?.datasetVersionId ?? null,
         } as Prisma.InputJsonValue,
       }
     }),
@@ -546,6 +570,8 @@ async function executeFlowRun(
 
     return {
       outputFiles: [...new Set([result.outputPath, ...result.results.flatMap((item) => item.artifacts), ...(result.postArtifacts ?? [])])],
+      exportedOutputs: result.exportedOutputs,
+      emailEvents: [...(result.postEmailEvents ?? []), ...result.results.flatMap((item) => item.emailEvents ?? [])],
       extractionResult: result as JsonRecord,
     }
   }
@@ -558,12 +584,15 @@ async function executeFlowRun(
 
   return {
     outputFiles: context.outputs.files,
+    exportedOutputs: context.outputs.exports,
+    emailEvents: context.emailEvents ?? [],
     extractionResult: {
       workflowId: workflow.id,
       runId: context.runId,
       traces: context.traces,
       variables: context.variables,
       outputFiles: context.outputs.files,
+      exportedOutputs: context.outputs.exports,
       emailEvents: context.emailEvents ?? [],
     } as JsonRecord,
   }
@@ -688,7 +717,17 @@ export async function executeDebugFlowRun(flow: Flow) {
       }
     )
 
-    await persistRunArtifacts(run.id, execution.outputFiles)
+    const persistedExports = await persistExportOutputsForRun({
+      flow,
+      runId: run.id,
+      exportedOutputs: execution.exportedOutputs,
+    })
+    await persistRunArtifacts(run.id, execution.outputFiles, execution.exportedOutputs, persistedExports)
+    cleanupExportFiles({
+      exportedOutputs: execution.exportedOutputs,
+      persistedMetadata: persistedExports,
+      emailEvents: execution.emailEvents,
+    })
 
     const updated = await prisma.scrapingRun.update({
       where: { id: run.id },
@@ -781,7 +820,17 @@ export async function processNextScrapingTaskService(workerId: string) {
       }
     )
 
-    await persistRunArtifacts(run.id, execution.outputFiles)
+    const persistedExports = await persistExportOutputsForRun({
+      flow,
+      runId: run.id,
+      exportedOutputs: execution.exportedOutputs,
+    })
+    await persistRunArtifacts(run.id, execution.outputFiles, execution.exportedOutputs, persistedExports)
+    cleanupExportFiles({
+      exportedOutputs: execution.exportedOutputs,
+      persistedMetadata: persistedExports,
+      emailEvents: execution.emailEvents,
+    })
 
     await prisma.scrapingExecutionTask.update({
       where: { id: pendingTask.id },
@@ -872,19 +921,25 @@ export async function getRunArtifactForDownloadService(runId: string, artifactId
     return null
   }
 
-  const filePath = resolve(artifact.location)
-
-  if (!isWithinScrapingOutputRoot(filePath) || !existsSync(filePath)) {
+  const payload = await buildDownloadPayloadForArtifact(artifact.id)
+  if (!payload) {
     return null
+  }
+
+  if (!artifact.data || typeof artifact.data !== "object" || Array.isArray(artifact.data)) {
+    return {
+      id: artifact.id,
+      contentType: payload.contentType,
+      filename: payload.filename,
+      bytes: payload.bytes,
+    }
   }
 
   return {
     id: artifact.id,
-    contentType: artifact.contentType,
-    location: filePath,
-    filename: typeof artifact.data === "object" && artifact.data && !Array.isArray(artifact.data) && typeof artifact.data.filename === "string"
-      ? artifact.data.filename
-      : filePath.split(/[\\/]/).at(-1) ?? "artifact",
+    contentType: payload.contentType,
+    filename: payload.filename,
+    bytes: payload.bytes,
   }
 }
 

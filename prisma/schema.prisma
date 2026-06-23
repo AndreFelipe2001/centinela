@@ -49,6 +49,7 @@ model Flow {
   logs               Log[]
   scrapingJobs       ScrapingJob[]
   scrapingRuns       ScrapingRun[]
+  exportDatasets     FlowExportDataset[]
   tasks              Task[]
   versions           FlowConfigVersion[]
 
@@ -160,6 +161,7 @@ model ScrapingRun {
   flow           Flow?                   @relation(fields: [flowId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   tasks          ScrapingExecutionTask[]
   artifacts      ScrapingArtifact[]
+  exportVersions FlowExportDatasetVersion[]
 
   @@index([status, createdAt])
   @@index([flowId, createdAt])
@@ -190,6 +192,7 @@ model ScrapingExecutionTask {
 model ScrapingArtifact {
   id          String       @id
   runId       String?      @map("run_id")
+  datasetVersionId String? @map("dataset_version_id")
   kind        String
   location    String
   contentType String       @default("text/plain") @map("content_type")
@@ -197,9 +200,69 @@ model ScrapingArtifact {
   data        Json
   createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   run         ScrapingRun? @relation(fields: [runId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  datasetVersion FlowExportDatasetVersion? @relation(fields: [datasetVersionId], references: [id], onDelete: SetNull, onUpdate: NoAction)
 
   @@index([runId, createdAt])
+  @@index([datasetVersionId])
   @@map("scraping_artifacts")
+}
+
+model FlowExportDataset {
+  id                  String                   @id
+  flowId              String                   @map("flow_id") @db.Uuid
+  dataVariable        String                   @map("data_variable")
+  format              String
+  latestVersionNumber Int                      @default(0) @map("latest_version_number")
+  createdAt           DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime                 @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  flow                Flow                     @relation(fields: [flowId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  versions            FlowExportDatasetVersion[]
+
+  @@unique([flowId, dataVariable, format])
+  @@index([flowId, createdAt])
+  @@map("flow_export_datasets")
+}
+
+model FlowExportDatasetVersion {
+  id                    String                    @id
+  datasetId             String                    @map("dataset_id")
+  runId                 String                    @map("run_id")
+  versionNumber         Int                       @map("version_number")
+  filename              String
+  format                String
+  compareBy             String[]                  @default([]) @map("compare_by")
+  diffEnabled           Boolean                   @default(false) @map("diff_enabled")
+  statusColumn          String?                   @map("status_column")
+  highlightUpdatedCells Boolean                   @default(false) @map("highlight_updated_cells")
+  rowCount              Int                       @default(0) @map("row_count")
+  previousVersionId     String?                   @map("previous_version_id")
+  createdAt             DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
+  dataset               FlowExportDataset         @relation(fields: [datasetId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  run                   ScrapingRun               @relation(fields: [runId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  previousVersion       FlowExportDatasetVersion? @relation("PreviousExportDatasetVersion", fields: [previousVersionId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  nextVersions          FlowExportDatasetVersion[] @relation("PreviousExportDatasetVersion")
+  rows                  FlowExportRow[]
+  artifacts             ScrapingArtifact[]
+
+  @@unique([datasetId, versionNumber])
+  @@index([runId, createdAt])
+  @@map("flow_export_dataset_versions")
+}
+
+model FlowExportRow {
+  id               String                   @id
+  datasetVersionId String                   @map("dataset_version_id")
+  rowIndex         Int                      @map("row_index")
+  rowKey           String                   @map("row_key")
+  status           String
+  changedFields    String[]                 @default([]) @map("changed_fields")
+  data             Json
+  createdAt        DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  datasetVersion   FlowExportDatasetVersion @relation(fields: [datasetVersionId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([datasetVersionId, rowIndex])
+  @@index([datasetVersionId, rowKey])
+  @@map("flow_export_rows")
 }
 
 model ScrapingDedupeKey {

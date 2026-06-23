@@ -1,5 +1,5 @@
-import { existsSync, readFileSync, unlinkSync } from "node:fs"
-import { basename, resolve } from "node:path"
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs"
+import { basename, dirname, resolve } from "node:path"
 import { Prisma, type Flow } from "@prisma/client"
 import { createId } from "@centinela/scraping-engine/packages/shared/src/platform"
 import {
@@ -211,6 +211,43 @@ export async function persistExportOutputsForRun(options: {
   }
 
   return metadataByPath
+}
+
+export async function rebuildExportWorkbooksWithDiff(
+  persistedMetadata: Map<string, PersistedExportMeta>
+) {
+  for (const [filePath, meta] of persistedMetadata) {
+    if (!meta.persisted || !meta.diffEnabled || !meta.datasetVersionId || !meta.datasetId) {
+      continue
+    }
+
+    const version = await prisma.flowExportDatasetVersion.findUnique({
+      where: { id: meta.datasetVersionId },
+      include: {
+        rows: { orderBy: { rowIndex: "asc" } },
+      },
+    })
+
+    if (!version || version.format !== "xlsx") {
+      continue
+    }
+
+    const persistedRows = version.rows.map((row) => ({
+      data: row.data as JsonRecord,
+      status: (row.status as PersistedExportRow["status"]) ?? "unchanged",
+      changedFields: row.changedFields,
+    }))
+
+    const buffer = await buildExportWorkbookBuffer({
+      rows: persistedRows,
+      includeDiffStatus: true,
+      statusColumn: meta.statusColumn,
+      highlightUpdatedCells: meta.highlightUpdatedCells,
+    })
+
+    mkdirSync(dirname(filePath), { recursive: true })
+    writeFileSync(filePath, Buffer.from(buffer))
+  }
 }
 
 export async function buildDownloadPayloadForArtifact(artifactId: string) {

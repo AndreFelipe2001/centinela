@@ -1578,10 +1578,16 @@ class ExportFileHandler implements NodeHandler<z.infer<typeof exportFileNodeSche
     if (node.config.format === "json") {
       writeFileSync(outputPath, JSON.stringify(data, null, 2), "utf8");
     } else {
+      const diff = node.config.options.diff
+      const includeDiffStatus = diff.enabled
       const workbookBuffer = await buildExportWorkbookBuffer({
         rows: normalizedRows.map((row) => ({
-          data: row
-        }))
+          data: row,
+          ...(includeDiffStatus ? { status: "new" as const } : {})
+        })),
+        includeDiffStatus,
+        statusColumn: diff.statusColumn,
+        highlightUpdatedCells: diff.highlightUpdatedCells,
       });
       writeFileSync(outputPath, Buffer.from(workbookBuffer));
     }

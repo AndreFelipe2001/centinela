@@ -19,6 +19,7 @@ import {
   buildDownloadPayloadForArtifact,
   cleanupExportFiles,
   persistExportOutputsForRun,
+  rebuildExportWorkbooksWithDiff,
 } from "@/services/flow-export-service"
 
 type JsonRecord = Record<string, unknown>
@@ -722,6 +723,7 @@ export async function executeDebugFlowRun(flow: Flow) {
       runId: run.id,
       exportedOutputs: execution.exportedOutputs,
     })
+    await rebuildExportWorkbooksWithDiff(persistedExports)
     await persistRunArtifacts(run.id, execution.outputFiles, execution.exportedOutputs, persistedExports)
     cleanupExportFiles({
       exportedOutputs: execution.exportedOutputs,
@@ -825,6 +827,7 @@ export async function processNextScrapingTaskService(workerId: string) {
       runId: run.id,
       exportedOutputs: execution.exportedOutputs,
     })
+    await rebuildExportWorkbooksWithDiff(persistedExports)
     await persistRunArtifacts(run.id, execution.outputFiles, execution.exportedOutputs, persistedExports)
     cleanupExportFiles({
       exportedOutputs: execution.exportedOutputs,

@@ -15,11 +15,13 @@ import {
   Search,
   Sparkles,
   WandSparkles,
+  Workflow,
 } from "lucide-react"
 import { toast } from "sonner"
 import { BadgeStatus } from "@/components/badge-status"
 import { FlowDebugDialog } from "@/components/flows/flow-debug-dialog"
 import { FlowRunDialog } from "@/components/flows/flow-run-dialog"
+import { FlowDiagramModal } from "@/components/modals/flow-diagram-modal"
 import { SelectorBuilderModal } from "@/components/modals/selector-builder-modal"
 import { Button } from "@/components/ui/button"
 import {
@@ -170,6 +172,7 @@ export function FlowConfigView({ flowId }: { flowId: string }) {
   const [runDialogOpen, setRunDialogOpen] = useState(false)
   const [debugDialogOpen, setDebugDialogOpen] = useState(false)
   const [selectorDialogOpen, setSelectorDialogOpen] = useState(false)
+  const [diagramDialogOpen, setDiagramDialogOpen] = useState(false)
 
   useEffect(() => {
     if (!flow) return
@@ -434,6 +437,15 @@ export function FlowConfigView({ flowId }: { flowId: string }) {
           >
             <Search className="size-4" />
           </Button>
+          <Button
+            variant="outline"
+            size="icon-sm"
+            onClick={() => setDiagramDialogOpen(true)}
+            title="Diagrama del flujo"
+            aria-label="Diagrama del flujo"
+          >
+            <Workflow className="size-4" />
+          </Button>
           {canRun && (
             <Button
               variant="outline"
@@ -512,6 +524,11 @@ export function FlowConfigView({ flowId }: { flowId: string }) {
       <SelectorBuilderModal
         open={selectorDialogOpen}
         onClose={() => setSelectorDialogOpen(false)}
+      />
+      <FlowDiagramModal
+        open={diagramDialogOpen}
+        onClose={() => setDiagramDialogOpen(false)}
+        jsonContent={jsonContent}
       />
     
   </>)

@@ -12,6 +12,7 @@ import {
   Play,
   RotateCcw,
   Save,
+  Search,
   Sparkles,
   WandSparkles,
 } from "lucide-react"
@@ -19,6 +20,7 @@ import { toast } from "sonner"
 import { BadgeStatus } from "@/components/badge-status"
 import { FlowDebugDialog } from "@/components/flows/flow-debug-dialog"
 import { FlowRunDialog } from "@/components/flows/flow-run-dialog"
+import { SelectorBuilderModal } from "@/components/modals/selector-builder-modal"
 import { Button } from "@/components/ui/button"
 import {
   Sheet,
@@ -167,6 +169,7 @@ export function FlowConfigView({ flowId }: { flowId: string }) {
   const [jsonError, setJsonError] = useState(false)
   const [runDialogOpen, setRunDialogOpen] = useState(false)
   const [debugDialogOpen, setDebugDialogOpen] = useState(false)
+  const [selectorDialogOpen, setSelectorDialogOpen] = useState(false)
 
   useEffect(() => {
     if (!flow) return
@@ -422,6 +425,15 @@ export function FlowConfigView({ flowId }: { flowId: string }) {
               </div>
             </SheetContent>
           </Sheet>
+          <Button
+            variant="outline"
+            size="icon-sm"
+            onClick={() => setSelectorDialogOpen(true)}
+            title="Selector avanzado"
+            aria-label="Selector avanzado"
+          >
+            <Search className="size-4" />
+          </Button>
           {canRun && (
             <Button
               variant="outline"
@@ -496,6 +508,10 @@ export function FlowConfigView({ flowId }: { flowId: string }) {
         flow={flow}
         open={debugDialogOpen}
         onOpenChange={setDebugDialogOpen}
+      />
+      <SelectorBuilderModal
+        open={selectorDialogOpen}
+        onClose={() => setSelectorDialogOpen(false)}
       />
     
   </>)

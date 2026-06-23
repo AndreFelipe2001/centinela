@@ -325,6 +325,23 @@ export function useRun(id: string, options?: QueryHookOptions) {
   })
 }
 
+export function useRetryRunEmail() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ runId, eventId }: { runId: string; eventId: string }) =>
+      api<{ runId: string; eventId: string; attempts: number; status: "succeeded" }>(
+        `/api/runs/${runId}/emails/${eventId}/retry`,
+        {
+          method: "POST",
+        }
+      ),
+    onSuccess: async (_data, variables) => {
+      await qc.invalidateQueries({ queryKey: runKeys.detail(variables.runId) })
+      await qc.invalidateQueries({ queryKey: runKeys.all })
+    },
+  })
+}
+
 export const logKeys = { all: ["logs"] as const }
 
 export function useLogs() {

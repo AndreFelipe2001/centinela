@@ -151,6 +151,42 @@ const exportFileNodeSchema = commonNodeSchema.extend({
   })
 });
 
+const emailAttachmentsSchema = z.object({
+  exports: z.enum(["none", "last", "all"]).default("none"),
+  paths: z.array(z.string()).default([])
+});
+
+const emailNodeConfigSchema = z
+  .object({
+    toResourceIds: z.array(z.string()).default([]),
+    to: z.array(z.string()).default([]),
+    cc: z.array(z.string()).default([]),
+    bcc: z.array(z.string()).default([]),
+    subject: z.string(),
+    text: z.string().optional(),
+    html: z.string().optional(),
+    attachments: emailAttachmentsSchema.default({ exports: "none", paths: [] }),
+    retryAttempts: z.number().int().min(0).max(10).default(0),
+    onError: z.enum(["fail", "continue"]).default("fail")
+  })
+  .superRefine((value, ctx) => {
+    const hasText = Boolean(value.text?.trim());
+    const hasHtml = Boolean(value.html?.trim());
+
+    if (!hasText && !hasHtml) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Email step requires text or html content.",
+        path: ["text"]
+      });
+    }
+  });
+
+const sendEmailNodeSchema = commonNodeSchema.extend({
+  type: z.literal("send-email"),
+  config: emailNodeConfigSchema
+});
+
 const compactFieldSchema: z.ZodType<
   | string
   | {
@@ -239,6 +275,23 @@ const compactStepSchema: z.ZodType<
       file: string;
       out?: string;
     }
+  | {
+      email: {
+        toResourceIds?: string[];
+        to?: string[];
+        cc?: string[];
+        bcc?: string[];
+        subject: string;
+        text?: string;
+        html?: string;
+        attachments?: {
+          exports?: "none" | "last" | "all";
+          paths?: string[];
+        };
+        retryAttempts?: number;
+        onError?: "fail" | "continue";
+      };
+    }
 > = z.lazy(() =>
   z.union([
     z.object({
@@ -309,6 +362,9 @@ const compactStepSchema: z.ZodType<
       as: z.enum(["json", "xlsx"]),
       file: z.string(),
       out: z.string().optional()
+    }),
+    z.object({
+      email: emailNodeConfigSchema
     })
   ])
 );
@@ -331,7 +387,8 @@ export const workflowNodeSchema = z.discriminatedUnion("type", [
   clickNodeSchema,
   selectNodeSchema,
   downloadFileNodeSchema,
-  exportFileNodeSchema
+  exportFileNodeSchema,
+  sendEmailNodeSchema
 ]);
 
 export const workflowEdgeSchema = z.object({
@@ -395,7 +452,9 @@ export type ExecutionContext = {
   traces: ExecutionTrace[];
   outputs: {
     files: string[];
+    exports: ExportedOutputFile[];
   };
+  emailEvents?: WorkflowEmailEvent[];
   browserSession?: BrowserSession;
   browserPool?: BrowserPool;
   browserPoolKey?: string;
@@ -414,6 +473,60 @@ export type CapturedExport = {
   data: unknown;
 };
 
+export type ExportedOutputFile = {
+  path: string;
+  dataVariable: string;
+  format: "json" | "xlsx";
+  filename: string;
+  outputVariable?: string;
+};
+
+export type WorkflowEmailNodeConfig = z.infer<typeof emailNodeConfigSchema>;
+
+export type WorkflowEmailMessage = {
+  nodeId: string;
+  config: WorkflowEmailNodeConfig;
+  resolved: {
+    subject: string;
+    text?: string;
+    html?: string;
+    attachmentPaths: string[];
+  };
+};
+
+export type WorkflowEmailAttempt = {
+  attemptNumber: number;
+  phase: "automatic" | "manual";
+  status: "succeeded" | "failed";
+  startedAt: string;
+  endedAt: string;
+  error?: string;
+};
+
+export type WorkflowEmailEvent = {
+  eventId: string;
+  nodeId: string;
+  status: "succeeded" | "failed";
+  onError: "fail" | "continue";
+  retryAttempts: number;
+  continuedAfterFailure: boolean;
+  resolved: {
+    subject: string;
+    text?: string;
+    html?: string;
+    attachmentPaths: string[];
+    to: string[];
+    cc: string[];
+    bcc: string[];
+  };
+  attempts: WorkflowEmailAttempt[];
+};
+
+export type WorkflowEmailSender = (
+  message: WorkflowEmailMessage,
+  context: ExecutionContext
+) => Promise<unknown>;
+
 export type FlatRunProfile = "safe" | "balanced" | "aggressive";
 
 export type FlatRunOptions = {
@@ -422,6 +535,7 @@ export type FlatRunOptions = {
   outputPath?: string;
   headless?: boolean;
   allowHeadfulFallback?: boolean;
+  sendEmail?: WorkflowEmailSender;
 };
 
 export type FlatItemContext = {
@@ -444,6 +558,7 @@ export type FlatItemResult = {
   artifacts: string[];
   runId: string;
   traces: ExecutionTrace[];
+  emailEvents?: WorkflowEmailEvent[];
 };
 
 export type FlatExecutionSummary = {
@@ -457,6 +572,9 @@ export type FlatExecutionSummary = {
   outputPath: string;
   results: FlatItemResult[];
   errorSummary: Record<string, number>;
+  postArtifacts?: string[];
+  postTraces?: ExecutionTrace[];
+  postEmailEvents?: WorkflowEmailEvent[];
 };
 
 type CompactWorkflowDefinition = z.infer<typeof compactWorkflowSchema>;
@@ -1022,6 +1140,29 @@ function compileCompactSteps(
         }
       });
       compiled = { startId: id, endIds: [id] };
+    } else if ("email" in step) {
+      const id = createNodeId("email", accumulator.counter);
+      accumulator.nodes.push({
+        id,
+        type: "send-email",
+        label: "Send email",
+        config: {
+          toResourceIds: step.email.toResourceIds ?? [],
+          to: step.email.to ?? [],
+          cc: step.email.cc ?? [],
+          bcc: step.email.bcc ?? [],
+          subject: step.email.subject,
+          text: step.email.text,
+          html: step.email.html,
+          attachments: {
+            exports: step.email.attachments?.exports ?? "none",
+            paths: step.email.attachments?.paths ?? []
+          },
+          retryAttempts: step.email.retryAttempts ?? 0,
+          onError: step.email.onError ?? "fail"
+        }
+      });
+      compiled = { startId: id, endIds: [id] };
     } else {
       throw new Error("Unsupported compact workflow step");
     }
@@ -1052,24 +1193,36 @@ function compileCompactWorkflow(raw: CompactWorkflowDefinition): WorkflowDefinit
     edges: [] as WorkflowEdge[],
     counter
   };
+  const afterAccumulator = {
+    nodes: [] as WorkflowNode[],
+    edges: [] as WorkflowEdge[],
+    counter
+  };
   const mainAccumulator = {
     nodes: [] as WorkflowNode[],
     edges: [] as WorkflowEdge[],
     counter
   };
 
-  const exportStep = raw.steps.find((step) => "export" in step);
-  const exportCompiled = exportStep
+  const exportIndex = raw.steps.findIndex((step) => "export" in step);
+  const exportStep = exportIndex >= 0 ? raw.steps[exportIndex] : undefined;
+  const beforeExportSteps = exportIndex >= 0 ? raw.steps.slice(0, exportIndex) : raw.steps;
+  const afterExportSteps = exportIndex >= 0 ? raw.steps.slice(exportIndex + 1) : [];
+
+  const exportCompiled = exportStep && "export" in exportStep
     ? compileCompactSteps([exportStep], exportAccumulator)
     : null;
-
-  const mainSteps = exportStep ? raw.steps.filter((step) => step !== exportStep) : raw.steps;
-  const compiledMain = compileCompactSteps(mainSteps, mainAccumulator, {
-    stopTarget: exportCompiled?.startId
-  });
+  const compiledMain = beforeExportSteps.length > 0
+    ? compileCompactSteps(beforeExportSteps, mainAccumulator, {
+        stopTarget: exportCompiled?.startId
+      })
+    : null;
+  const compiledAfter = afterExportSteps.length > 0
+    ? compileCompactSteps(afterExportSteps, afterAccumulator)
+    : null;
 
   if (exportCompiled?.startId) {
-    for (const endId of compiledMain.endIds) {
+    for (const endId of compiledMain?.endIds ?? []) {
       const alreadyConnected = mainAccumulator.edges.some(
         (edge) => edge.from === endId && edge.to === exportCompiled.startId
       );
@@ -1081,13 +1234,22 @@ function compileCompactWorkflow(raw: CompactWorkflowDefinition): WorkflowDefinit
     }
   }
 
+  if (exportCompiled?.startId && compiledAfter?.startId) {
+    const exportEndIds = exportCompiled.endIds.length > 0 ? exportCompiled.endIds : [exportCompiled.startId];
+    for (const endId of exportEndIds) {
+      exportAccumulator.edges.push({ from: endId, to: compiledAfter.startId });
+    }
+  }
+
+  const startNodeId = compiledMain?.startId ?? exportCompiled?.startId ?? compiledAfter?.startId ?? "";
+
   return {
     id: raw.id,
     name: raw.name,
-    startNodeId: compiledMain.startId,
+    startNodeId,
     variables: raw.vars,
-    nodes: [...mainAccumulator.nodes, ...exportAccumulator.nodes],
-    edges: [...mainAccumulator.edges, ...exportAccumulator.edges],
+    nodes: [...mainAccumulator.nodes, ...exportAccumulator.nodes, ...afterAccumulator.nodes],
+    edges: [...mainAccumulator.edges, ...exportAccumulator.edges, ...afterAccumulator.edges],
     output: {
       directory: raw.out
     }
@@ -1387,6 +1549,13 @@ class ExportFileHandler implements NodeHandler<z.infer<typeof exportFileNodeSche
     }
 
     context.outputs.files.push(outputPath);
+    context.outputs.exports.push({
+      path: outputPath,
+      dataVariable: node.config.dataVariable,
+      format: node.config.format,
+      filename: outputPath.split(/[\\/]/).at(-1) ?? node.config.filename,
+      outputVariable: node.config.outputVariable
+    });
     if (node.config.outputVariable) {
       setVariable(context, node.config.outputVariable, outputPath);
     }
@@ -1395,7 +1564,166 @@ class ExportFileHandler implements NodeHandler<z.infer<typeof exportFileNodeSche
   }
 }
 
-function createNodeRegistry() {
+function resolveEmailAttachmentPaths(config: WorkflowEmailNodeConfig, context: ExecutionContext): string[] {
+  const attachmentPaths = new Set<string>();
+
+  if (config.attachments.exports === "last") {
+    const lastExport = context.outputs.exports.at(-1);
+    if (lastExport) {
+      attachmentPaths.add(lastExport.path);
+    }
+  } else if (config.attachments.exports === "all") {
+    for (const exportFile of context.outputs.exports) {
+      attachmentPaths.add(exportFile.path);
+    }
+  }
+
+  for (const pathTemplate of config.attachments.paths) {
+    const resolved = interpolateTemplate(pathTemplate, context).trim();
+    if (!resolved) {
+      continue;
+    }
+
+    const absolutePath = resolve(context.outputDirectory, resolved);
+    attachmentPaths.add(absolutePath);
+  }
+
+  return [...attachmentPaths];
+}
+
+class SendEmailHandler implements NodeHandler<z.infer<typeof sendEmailNodeSchema>> {
+  constructor(private readonly sendEmail?: WorkflowEmailSender) {}
+
+  async execute(node: z.infer<typeof sendEmailNodeSchema>, context: ExecutionContext): Promise<NodeExecutionResult> {
+    if (!this.sendEmail) {
+      const error = "No email sender configured for this workflow execution.";
+      if (node.config.onError === "continue") {
+        return { status: "skipped", error, output: { continued: true } };
+      }
+      throw new Error(error);
+    }
+
+    const payload: WorkflowEmailMessage = {
+      nodeId: node.id,
+      config: node.config,
+      resolved: {
+        subject: interpolateTemplate(node.config.subject, context),
+        text: node.config.text ? interpolateTemplate(node.config.text, context) : undefined,
+        html: node.config.html ? interpolateTemplate(node.config.html, context) : undefined,
+        attachmentPaths: resolveEmailAttachmentPaths(node.config, context)
+      }
+    };
+
+    const attempts: WorkflowEmailAttempt[] = [];
+    const totalAttempts = Math.max(1, (node.config.retryAttempts ?? 0) + 1);
+    let lastError: Error | null = null;
+
+    for (let attemptNumber = 1; attemptNumber <= totalAttempts; attemptNumber += 1) {
+      const startedAt = new Date().toISOString();
+      try {
+        const result = await this.sendEmail(payload, context);
+        const endedAt = new Date().toISOString();
+        attempts.push({
+          attemptNumber,
+          phase: "automatic",
+          status: "succeeded",
+          startedAt,
+          endedAt
+        });
+
+        const recipients = result && typeof result === "object" ? result as Record<string, unknown> : {};
+        context.emailEvents ??= [];
+        context.emailEvents.push({
+          eventId: randomUUID(),
+          nodeId: node.id,
+          status: "succeeded",
+          onError: node.config.onError,
+          retryAttempts: node.config.retryAttempts ?? 0,
+          continuedAfterFailure: false,
+          resolved: {
+            subject: payload.resolved.subject,
+            text: payload.resolved.text,
+            html: payload.resolved.html,
+            attachmentPaths: payload.resolved.attachmentPaths,
+            to: Array.isArray(recipients.to) ? recipients.to.filter((item): item is string => typeof item === "string") : [],
+            cc: Array.isArray(recipients.cc) ? recipients.cc.filter((item): item is string => typeof item === "string") : [],
+            bcc: Array.isArray(recipients.bcc) ? recipients.bcc.filter((item): item is string => typeof item === "string") : []
+          },
+          attempts
+        });
+
+        return {
+          status: "succeeded",
+          output: {
+            subject: payload.resolved.subject,
+            attachments: payload.resolved.attachmentPaths,
+            result,
+            attempts: attempts.length
+          }
+        };
+      } catch (error) {
+        const endedAt = new Date().toISOString();
+        const message = error instanceof Error ? error.message : String(error);
+        lastError = error instanceof Error ? error : new Error(message);
+        attempts.push({
+          attemptNumber,
+          phase: "automatic",
+          status: "failed",
+          startedAt,
+          endedAt,
+          error: message
+        });
+      }
+    }
+
+    const lastErrorData =
+      lastError && typeof lastError === "object" ? (lastError as unknown as Record<string, unknown>) : {};
+    const failedRecipients =
+      lastErrorData.recipients && typeof lastErrorData.recipients === "object"
+        ? (lastErrorData.recipients as Record<string, unknown>)
+        : {};
+
+    context.emailEvents ??= [];
+    context.emailEvents.push({
+      eventId: randomUUID(),
+      nodeId: node.id,
+      status: "failed",
+      onError: node.config.onError,
+      retryAttempts: node.config.retryAttempts ?? 0,
+      continuedAfterFailure: node.config.onError === "continue",
+      resolved: {
+        subject: payload.resolved.subject,
+        text: payload.resolved.text,
+        html: payload.resolved.html,
+        attachmentPaths:
+          Array.isArray(lastErrorData.attachments)
+            ? lastErrorData.attachments.filter((item): item is string => typeof item === "string")
+            : payload.resolved.attachmentPaths,
+        to: Array.isArray(failedRecipients.to) ? failedRecipients.to.filter((item): item is string => typeof item === "string") : [],
+        cc: Array.isArray(failedRecipients.cc) ? failedRecipients.cc.filter((item): item is string => typeof item === "string") : [],
+        bcc: Array.isArray(failedRecipients.bcc) ? failedRecipients.bcc.filter((item): item is string => typeof item === "string") : []
+      },
+      attempts
+    });
+
+    const message = lastError?.message ?? "No fue posible enviar el correo."
+    if (node.config.onError === "continue") {
+      return {
+        status: "skipped",
+        error: message,
+        output: {
+          continued: true,
+          attachments: payload.resolved.attachmentPaths,
+          attempts: attempts.length
+        }
+      };
+    }
+
+    throw lastError ?? new Error(message);
+  }
+}
+
+function createNodeRegistry(options: { sendEmail?: WorkflowEmailSender } = {}) {
   return {
     "multi-link": new MultiLinkHandler(),
     loop: null,
@@ -1406,7 +1734,8 @@ function createNodeRegistry() {
     click: new ClickHandler(),
     select: new SelectHandler(),
     "download-file": new DownloadFileHandler(),
-    "export-file": new ExportFileHandler()
+    "export-file": new ExportFileHandler(),
+    "send-email": new SendEmailHandler(options.sendEmail)
   } as const;
 }
 
@@ -1415,6 +1744,7 @@ type WorkflowRegistry = ReturnType<typeof createNodeRegistry>;
 export type WorkflowEngineOptions = {
   headless?: boolean;
   allowHeadfulFallback?: boolean;
+  sendEmail?: WorkflowEmailSender;
 };
 
 export class WorkflowEngine {
@@ -1434,7 +1764,9 @@ export class WorkflowEngine {
       bucket.push(edge);
       this.outgoing.set(edge.from, bucket);
     }
-    this.registry = createNodeRegistry();
+    this.registry = createNodeRegistry({
+      sendEmail: this.options.sendEmail
+    });
   }
 
   async run(): Promise<ExecutionContext> {
@@ -1443,7 +1775,8 @@ export class WorkflowEngine {
       workflow: this.workflow,
       variables: cloneJson(this.workflow.variables),
       traces: [],
-      outputs: { files: [] },
+      outputs: { files: [], exports: [] },
+      emailEvents: [],
       outputDirectory: resolve(this.workflow.output.directory),
       preferredHeadless: this.options.headless ?? true,
       allowHeadfulFallback: this.options.allowHeadfulFallback ?? true
@@ -1531,7 +1864,8 @@ export class WorkflowEngine {
           status: result.status,
           startedAt,
           endedAt: new Date().toISOString(),
-          output: result.output
+          output: result.output,
+          error: result.error
         });
       } catch (error) {
         context.traces.push({
@@ -1581,6 +1915,7 @@ type FlatExportTarget = {
   dataVariable?: string;
   format: "json" | "xlsx";
   filename: string;
+  outputVariable?: string;
 };
 
 type FlattenedWorkflow = {
@@ -1589,6 +1924,7 @@ type FlattenedWorkflow = {
   indexVariable: string;
   bodyWorkflow: WorkflowDefinition;
   exportTarget: FlatExportTarget;
+  postWorkflow?: WorkflowDefinition;
   sharedVariables: Record<string, unknown>;
   dataVariableName?: string;
 };
@@ -1638,13 +1974,39 @@ function collectBodyNodeIds(workflow: WorkflowDefinition, startId: string, stopB
   return collected;
 }
 
+function buildLinearSubWorkflow(
+  workflow: WorkflowDefinition,
+  startId: string | null,
+  idSuffix: string,
+  nameSuffix: string
+): WorkflowDefinition | undefined {
+  if (!startId) {
+    return undefined;
+  }
+
+  const nodeIds = collectBodyNodeIds(workflow, startId, null);
+  const nodes = workflow.nodes.filter((node) => nodeIds.has(node.id)).map((node) => cloneJson(node));
+  const edges = workflow.edges.filter((edge) => nodeIds.has(edge.from) && nodeIds.has(edge.to)).map((edge) => cloneJson(edge));
+
+  return {
+    id: `${workflow.id}-${idSuffix}`,
+    name: `${workflow.name} ${nameSuffix}`,
+    startNodeId: startId,
+    variables: cloneJson(workflow.variables),
+    nodes,
+    edges,
+    output: cloneJson(workflow.output)
+  };
+}
+
 function getMultiLinkItems(node: z.infer<typeof multiLinkNodeSchema>, workflow: WorkflowDefinition): unknown[] {
   const tempContext: ExecutionContext = {
     runId: "flat_compile",
     workflow,
     variables: cloneJson(workflow.variables),
     traces: [],
-    outputs: { files: [] },
+    outputs: { files: [], exports: [] },
+    emailEvents: [],
     outputDirectory: resolve(workflow.output.directory)
   };
 
@@ -1659,7 +2021,8 @@ function getExportTarget(workflow: WorkflowDefinition, bodyNodeIds: Set<string>,
     return {
       dataVariable: nextNode.config.dataVariable,
       format: nextNode.config.format,
-      filename: nextNode.config.filename
+      filename: nextNode.config.filename,
+      outputVariable: nextNode.config.outputVariable
     };
   }
 
@@ -1668,7 +2031,8 @@ function getExportTarget(workflow: WorkflowDefinition, bodyNodeIds: Set<string>,
     return {
       dataVariable: bodyExport.config.dataVariable,
       format: bodyExport.config.format,
-      filename: bodyExport.config.filename
+      filename: bodyExport.config.filename,
+      outputVariable: bodyExport.config.outputVariable
     };
   }
 
@@ -1701,7 +2065,10 @@ export function flattenWorkflowDefinition(workflow: WorkflowDefinition): Flatten
   const bodyNodeIds = collectBodyNodeIds(workflow, bodyStart, nextId);
   const bodyNodes = workflow.nodes.filter((node) => bodyNodeIds.has(node.id)).map((node) => cloneJson(node));
   const bodyEdges = workflow.edges.filter((edge) => bodyNodeIds.has(edge.from) && bodyNodeIds.has(edge.to)).map((edge) => cloneJson(edge));
+  const nextNode = nextId ? workflow.nodes.find((node) => node.id === nextId) : undefined;
   const exportTarget = getExportTarget(workflow, bodyNodeIds, nextId);
+  const postStartId = nextNode?.type === "export-file" ? getSingleNextNodeId(workflow, nextNode.id) : nextId;
+  const postWorkflow = buildLinearSubWorkflow(workflow, postStartId, "flat-post", "Flat Post");
 
   return {
     items: getMultiLinkItems(multiLinkNode, workflow),
@@ -1717,6 +2084,7 @@ export function flattenWorkflowDefinition(workflow: WorkflowDefinition): Flatten
       output: cloneJson(workflow.output)
     },
     exportTarget,
+    postWorkflow,
     sharedVariables: {
       [multiLinkNode.config.outputVariable]: getMultiLinkItems(multiLinkNode, workflow)
     },
@@ -1789,7 +2157,8 @@ async function writeFlatAggregate(
     workflow,
     variables: {},
     traces: [],
-    outputs: { files: [] },
+    outputs: { files: [], exports: [] },
+    emailEvents: [],
     outputDirectory: resolve(workflow.output.directory)
   };
 
@@ -1855,7 +2224,8 @@ export class FlatWorkflowRunner {
               [flattened.indexVariable]: index
             },
             traces: [],
-            outputs: { files: [] },
+            outputs: { files: [], exports: [] },
+            emailEvents: [],
             outputDirectory: resolve(flattened.bodyWorkflow.output.directory),
             browserPool,
             browserPoolKey: (() => {
@@ -1877,7 +2247,8 @@ export class FlatWorkflowRunner {
           try {
             const engine = new WorkflowEngine(flattened.bodyWorkflow, {
               headless: this.options.headless ?? true,
-              allowHeadfulFallback: this.options.allowHeadfulFallback ?? true
+              allowHeadfulFallback: this.options.allowHeadfulFallback ?? true,
+              sendEmail: this.options.sendEmail
             });
             const resultContext = await Promise.race([
               engine.runWithContext(itemContext),
@@ -1910,7 +2281,8 @@ export class FlatWorkflowRunner {
               output,
               artifacts: resultContext.outputs.files,
               runId: resultContext.runId,
-              traces: resultContext.traces
+              traces: resultContext.traces,
+              emailEvents: resultContext.emailEvents
             };
           } catch (error) {
             if (attempts <= defaults.retries) {
@@ -1939,6 +2311,52 @@ export class FlatWorkflowRunner {
       });
 
       const outputPath = await writeFlatAggregate(runId, this.workflow, flattened.exportTarget, results, this.options.outputPath);
+      let postArtifacts: string[] = [];
+      let postTraces: ExecutionTrace[] = [];
+      let postEmailEvents: WorkflowEmailEvent[] = [];
+
+      if (flattened.postWorkflow) {
+        const successfulRows = results.filter((item) => item.status === "succeeded").map((item) => item.output);
+        const aggregateFilename = outputPath.split(/[\\/]/).at(-1) ?? flattened.exportTarget.filename;
+        const postContext: ExecutionContext = {
+          runId,
+          workflow: flattened.postWorkflow,
+          variables: {
+            ...cloneJson(flattened.postWorkflow.variables),
+            ...cloneJson(flattened.sharedVariables),
+            ...(flattened.exportTarget.dataVariable ? { [flattened.exportTarget.dataVariable]: successfulRows } : {}),
+            ...(flattened.exportTarget.outputVariable ? { [flattened.exportTarget.outputVariable]: outputPath } : {})
+          },
+          traces: [],
+          emailEvents: [],
+          outputs: {
+            files: [outputPath],
+            exports: [
+              {
+                path: outputPath,
+                dataVariable: flattened.exportTarget.dataVariable ?? "results",
+                format: flattened.exportTarget.format,
+                filename: aggregateFilename,
+                outputVariable: flattened.exportTarget.outputVariable
+              }
+            ]
+          },
+          outputDirectory: resolve(flattened.postWorkflow.output.directory),
+          preferredHeadless: this.options.headless ?? true,
+          allowHeadfulFallback: this.options.allowHeadfulFallback ?? true
+        };
+
+        const engine = new WorkflowEngine(flattened.postWorkflow, {
+          headless: this.options.headless ?? true,
+          allowHeadfulFallback: this.options.allowHeadfulFallback ?? true,
+          sendEmail: this.options.sendEmail
+        });
+        const resultContext = await engine.runWithContext(postContext);
+        postArtifacts = resultContext.outputs.files.filter((filePath) => filePath !== outputPath);
+        postTraces = resultContext.traces;
+        postEmailEvents = resultContext.emailEvents ?? [];
+      }
+
       const errorSummary = results
         .filter((item) => item.errorType)
         .reduce<Record<string, number>>((accumulator, item) => {
@@ -1957,7 +2375,10 @@ export class FlatWorkflowRunner {
         skipped: 0,
         outputPath,
         results,
-        errorSummary
+        errorSummary,
+        postArtifacts,
+        postTraces,
+        postEmailEvents
       };
     } finally {
       await browserPool.closeAll();

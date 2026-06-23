@@ -222,21 +222,33 @@ export function ResourcesView() {
   }, [])
 
   const copyResourceSnippet = useCallback(async (resource: Resource) => {
-    const snippet = JSON.stringify(
-      {
-        from: "resource",
-        resource: {
-          id: resource.id,
-        },
-      },
-      null,
-      2
-    )
+    const snippet =
+      resource.type === "email"
+        ? JSON.stringify(
+            {
+              toResourceIds: [resource.id],
+            },
+            null,
+            2
+          )
+        : JSON.stringify(
+            {
+              from: "resource",
+              resource: {
+                id: resource.id,
+              },
+            },
+            null,
+            2
+          )
 
     try {
       await navigator.clipboard.writeText(snippet)
       toast.success("Snippet copiado", {
-        description: `La referencia del recurso "${resource.name}" ya esta lista para pegarse en tu flow.`,
+        description:
+          resource.type === "email"
+            ? `Los destinatarios del recurso "${resource.name}" ya estan listos para pegarse en tu nodo email.`
+            : `La referencia del recurso "${resource.name}" ya esta lista para pegarse en tu flow.`,
       })
     } catch {
       toast.error("No fue posible copiar el snippet", {
@@ -341,7 +353,7 @@ export function ResourcesView() {
             header: "Acciones",
             className: "w-1",
             cell: (r: Resource) => {
-              const canCopy = r.type === "template"
+              const canCopy = r.type === "template" || r.type === "email"
 
               if (!canCopy && !canManage) {
                 return <span className="text-xs text-muted-foreground">Sin acceso</span>

@@ -69,6 +69,8 @@ type MonacoWithJson = MonacoModule & {
 
 function detectJsonContext(textUntilCursor: string) {
   const contexts = [
+    { name: "email-attachments", index: textUntilCursor.lastIndexOf('"attachments"') },
+    { name: "email", index: textUntilCursor.lastIndexOf('"email"') },
     { name: "pipe", index: textUntilCursor.lastIndexOf('"pipe"') },
     { name: "fields", index: textUntilCursor.lastIndexOf('"fields"') },
     { name: "do", index: textUntilCursor.lastIndexOf('"do"') },
@@ -334,6 +336,9 @@ export function FlowConfigView({ flowId }: { flowId: string }) {
                     <li>Usa `compact-workflow-template` para arrancar con la sintaxis corta.</li>
                     <li>Centinela completa automaticamente `id`, `name` y la carpeta de salida usando el flujo actual.</li>
                     <li>Usa `step-resource` para referenciar un recurso template y evitar repetir `template`, `param` y `values`.</li>
+                    <li>Usa `step-email-with-resource` para enviar correos usando recursos tipo `email` y la configuracion SMTP global.</li>
+                    <li>Los adjuntos automáticos del nodo `email` pueden tomar `exports: "last"` o `exports: "all"`.</li>
+                    <li>El nodo `email` acepta `retryAttempts` y para notificaciones finales se recomienda `onError: "continue"` para no detener el flow.</li>
                     <li>Los recursos solo se resuelven si pertenecen al mismo grupo del flujo.</li>
                     <li>Dentro de `steps`, Monaco te sugiere pasos como `open`, `make`, `each`, `extract`, `export` y mas.</li>
                     <li>Dentro de `do`, te sugiere pasos anidados listos para loops o flujos repetitivos.</li>

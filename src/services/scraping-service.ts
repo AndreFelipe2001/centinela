@@ -5,10 +5,15 @@ import { createId } from "@centinela/scraping-engine/packages/shared/src/platfor
 import {
   FlatWorkflowRunner,
   parseWorkflowDefinition,
+  type ExecutionContext,
   type FlatRunProfile,
+  type WorkflowEmailAttempt,
+  type WorkflowEmailEvent,
+  type WorkflowEmailMessage,
   WorkflowEngine,
 } from "@centinela/scraping-engine/src/workflow-engine"
 import { prisma } from "@/lib/prisma"
+import { sendResolvedWorkflowEmail, sendWorkflowEmail } from "@/services/email-service"
 
 type JsonRecord = Record<string, unknown>
 type ResourceWithGroups = Resource & { groups: { id: string }[] }
@@ -25,6 +30,10 @@ function toJsonRecord(value: unknown): JsonRecord {
   }
 
   return value as JsonRecord
+}
+
+function toJsonArray(value: unknown) {
+  return Array.isArray(value) ? value : []
 }
 
 function isCompactWorkflowConfig(config: JsonRecord) {
@@ -340,6 +349,85 @@ function toArtifactDto(artifact: Awaited<ReturnType<typeof prisma.scrapingArtifa
   }
 }
 
+function getRunEmailEvents(extractionResult: unknown) {
+  const root = toJsonRecord(extractionResult)
+  const events: WorkflowEmailEvent[] = []
+
+  const collect = (value: unknown) => {
+    for (const item of toJsonArray(value)) {
+      if (!item || typeof item !== "object" || Array.isArray(item)) {
+        continue
+      }
+      events.push(item as WorkflowEmailEvent)
+    }
+  }
+
+  collect(root.emailEvents)
+  collect(root.postEmailEvents)
+
+  for (const result of toJsonArray(root.results)) {
+    if (!result || typeof result !== "object" || Array.isArray(result)) {
+      continue
+    }
+    collect((result as JsonRecord).emailEvents)
+  }
+
+  return events
+}
+
+function appendManualEmailAttemptsToExtractionResult(
+  extractionResult: unknown,
+  eventId: string,
+  attempts: WorkflowEmailAttempt[],
+  finalStatus: "succeeded" | "failed"
+) {
+  const root = toJsonRecord(extractionResult)
+
+  const updateCollection = (collection: unknown) => {
+    if (!Array.isArray(collection)) {
+      return false
+    }
+
+    const target = collection.find((item) => {
+      const record = toJsonRecord(item)
+      return record.eventId === eventId
+    })
+
+    if (!target || typeof target !== "object" || Array.isArray(target)) {
+      return false
+    }
+
+    const targetRecord = target as JsonRecord
+    const existingAttempts = toJsonArray(targetRecord.attempts)
+    targetRecord.attempts = [...existingAttempts, ...attempts] as unknown as JsonRecord[keyof JsonRecord]
+    targetRecord.status = finalStatus
+    targetRecord.manualRetryCount =
+      typeof targetRecord.manualRetryCount === "number" ? targetRecord.manualRetryCount + 1 : 1
+    targetRecord.lastManualRetryAt = new Date().toISOString()
+    return true
+  }
+
+  if (updateCollection(root.emailEvents)) {
+    return root
+  }
+
+  if (updateCollection(root.postEmailEvents)) {
+    return root
+  }
+
+  for (const result of toJsonArray(root.results)) {
+    if (!result || typeof result !== "object" || Array.isArray(result)) {
+      continue
+    }
+
+    if (updateCollection((result as JsonRecord).emailEvents)) {
+      return root
+    }
+  }
+
+  throw new Error("No fue posible ubicar el historial del email dentro del run.")
+}
+
 async function ensureFlowJob(flow: Flow) {
   const existing = await prisma.scrapingJob.findFirst({
     where: { flowId: flow.id },
@@ -417,10 +505,34 @@ async function executeFlowRun(
     runtimeConfigOverride?: JsonRecord
   }
 ) {
-  const runtimeConfig = options.runtimeConfigOverride ?? await resolveFlowRuntimeConfig(flow)
-  const workflow = parseWorkflowDefinition(buildExecutableFlowConfig(flow, runtimeConfig))
+  const initialRuntimeConfig = options.runtimeConfigOverride ?? await resolveFlowRuntimeConfig(flow)
+  let runtimeConfig = initialRuntimeConfig
+  let workflow
+
+  try {
+    workflow = parseWorkflowDefinition(buildExecutableFlowConfig(flow, runtimeConfig))
+  } catch (error) {
+    const freshRuntimeConfig = await resolveFlowRuntimeConfig(flow)
+    const shouldRetryWithFreshConfig =
+      options.runtimeConfigOverride !== undefined &&
+      JSON.stringify(freshRuntimeConfig) !== JSON.stringify(runtimeConfig)
+
+    if (!shouldRetryWithFreshConfig) {
+      throw error
+    }
+
+    runtimeConfig = freshRuntimeConfig
+    workflow = parseWorkflowDefinition(buildExecutableFlowConfig(flow, runtimeConfig))
+  }
+
   const resolvedOutputPath =
     typeof payload.outputPath === "string" ? resolveRunOutputPath(flow.id, payload.outputPath) : undefined
+  const sendEmailForFlow = async (message: WorkflowEmailMessage, context: ExecutionContext) =>
+    sendWorkflowEmail({
+      flow,
+      context,
+      message,
+    })
 
   if (options.resolvedMode === "flat") {
     const result = await new FlatWorkflowRunner(workflow, {
@@ -429,10 +541,11 @@ async function executeFlowRun(
       outputPath: resolvedOutputPath,
       headless: options.browserMode === "headless",
       allowHeadfulFallback: options.allowHeadfulFallback,
+      sendEmail: sendEmailForFlow,
     }).run()
 
     return {
-      outputFiles: [result.outputPath, ...result.results.flatMap((item) => item.artifacts)],
+      outputFiles: [...new Set([result.outputPath, ...result.results.flatMap((item) => item.artifacts), ...(result.postArtifacts ?? [])])],
       extractionResult: result as JsonRecord,
     }
   }
@@ -440,6 +553,7 @@ async function executeFlowRun(
   const context = await new WorkflowEngine(workflow, {
     headless: options.browserMode === "headless",
     allowHeadfulFallback: options.allowHeadfulFallback,
+    sendEmail: sendEmailForFlow,
   }).run()
 
   return {
@@ -450,6 +564,7 @@ async function executeFlowRun(
       traces: context.traces,
       variables: context.variables,
       outputFiles: context.outputs.files,
+      emailEvents: context.emailEvents ?? [],
     } as JsonRecord,
   }
 }
@@ -770,5 +885,100 @@ export async function getRunArtifactForDownloadService(runId: string, artifactId
     filename: typeof artifact.data === "object" && artifact.data && !Array.isArray(artifact.data) && typeof artifact.data.filename === "string"
       ? artifact.data.filename
       : filePath.split(/[\\/]/).at(-1) ?? "artifact",
+  }
+}
+
+export async function retryRunEmailDeliveryService(runId: string, eventId: string) {
+  const run = await prisma.scrapingRun.findUnique({
+    where: { id: runId },
+    include: {
+      flow: true,
+    },
+  })
+
+  if (!run) {
+    throw new Error("El run no existe.")
+  }
+
+  const flow = run.flow
+  if (!flow) {
+    throw new Error("El flow asociado al run no existe.")
+  }
+
+  const events = getRunEmailEvents(run.extractionResult)
+  const event = events.find((item) => item.eventId === eventId)
+
+  if (!event) {
+    throw new Error("No se encontro el historial del email solicitado.")
+  }
+
+  const totalAttempts = Math.max(1, (event.retryAttempts ?? 0) + 1)
+  const manualAttempts: WorkflowEmailAttempt[] = []
+  let delivered = false
+  let lastError: Error | null = null
+
+  for (let attemptNumber = 1; attemptNumber <= totalAttempts; attemptNumber += 1) {
+    const startedAt = new Date().toISOString()
+
+    try {
+      await sendResolvedWorkflowEmail({
+        to: event.resolved.to,
+        cc: event.resolved.cc,
+        bcc: event.resolved.bcc,
+        subject: event.resolved.subject,
+        text: event.resolved.text,
+        html: event.resolved.html,
+        attachments: event.resolved.attachmentPaths.map((filePath) => ({
+          filename: filePath.split(/[\\/]/).at(-1) ?? filePath,
+          path: resolve(filePath),
+        })),
+      })
+
+      manualAttempts.push({
+        attemptNumber,
+        phase: "manual",
+        status: "succeeded",
+        startedAt,
+        endedAt: new Date().toISOString(),
+      })
+      delivered = true
+      break
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      lastError = error instanceof Error ? error : new Error(message)
+      manualAttempts.push({
+        attemptNumber,
+        phase: "manual",
+        status: "failed",
+        startedAt,
+        endedAt: new Date().toISOString(),
+        error: message,
+      })
+    }
+  }
+
+  const nextExtractionResult = appendManualEmailAttemptsToExtractionResult(
+    run.extractionResult,
+    eventId,
+    manualAttempts,
+    delivered ? "succeeded" : "failed"
+  )
+
+  await prisma.scrapingRun.update({
+    where: { id: run.id },
+    data: {
+      extractionResult: nextExtractionResult as Prisma.InputJsonValue,
+    },
+  })
+
+  if (!delivered) {
+    throw new Error(lastError?.message ?? "No fue posible reenviar el correo.")
+  }
+
+  return {
+    runId: run.id,
+    eventId,
+    attempts: manualAttempts.length,
+    status: "succeeded" as const,
   }
 }

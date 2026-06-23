@@ -1,9 +1,41 @@
 "use client"
 
 import Link from "next/link"
+import { RotateCcw } from "lucide-react"
+import { toast } from "sonner"
 import { BadgeStatus } from "@/components/badge-status"
 import { Button } from "@/components/ui/button"
-import { useRun } from "@/hooks/queries"
+import { useRetryRunEmail, useRun } from "@/hooks/queries"
+
+type EmailAttempt = {
+  attemptNumber: number
+  phase: "automatic" | "manual"
+  status: "succeeded" | "failed"
+  startedAt: string
+  endedAt: string
+  error?: string
+}
+
+type EmailEvent = {
+  eventId: string
+  nodeId: string
+  status: "succeeded" | "failed"
+  onError: "fail" | "continue"
+  retryAttempts: number
+  continuedAfterFailure: boolean
+  resolved: {
+    subject: string
+    text?: string
+    html?: string
+    attachmentPaths: string[]
+    to: string[]
+    cc: string[]
+    bcc: string[]
+  }
+  attempts: EmailAttempt[]
+  manualRetryCount?: number
+  lastManualRetryAt?: string
+}
 
 function statusVariant(status: string) {
   switch (status) {
@@ -32,8 +64,36 @@ function getArtifactDownloadHref(runId: string, artifactId: string) {
   return `/api/runs/${runId}/artifacts/${artifactId}`
 }
 
+function collectEmailEvents(extractionResult: Record<string, unknown> | null) {
+  if (!extractionResult) {
+    return [] as EmailEvent[]
+  }
+
+  const events: EmailEvent[] = []
+  const pushMany = (value: unknown) => {
+    if (!Array.isArray(value)) return
+    for (const item of value) {
+      if (item && typeof item === "object" && !Array.isArray(item)) {
+        events.push(item as EmailEvent)
+      }
+    }
+  }
+
+  pushMany(extractionResult.emailEvents)
+  pushMany(extractionResult.postEmailEvents)
+
+  const results = Array.isArray(extractionResult.results) ? extractionResult.results : []
+  for (const result of results) {
+    if (!result || typeof result !== "object" || Array.isArray(result)) continue
+    pushMany((result as Record<string, unknown>).emailEvents)
+  }
+
+  return events
+}
+
 export function RunDetailView({ runId }: { runId: string }) {
   const { data: run, isPending, error } = useRun(runId)
+  const retryRunEmail = useRetryRunEmail()
 
   if (isPending) {
     return (
@@ -56,6 +116,8 @@ export function RunDetailView({ runId }: { runId: string }) {
       
     )
   }
+
+  const emailEvents = collectEmailEvents(run.extractionResult)
 
   return (
     <div className="grid gap-6">
@@ -102,6 +164,85 @@ export function RunDetailView({ runId }: { runId: string }) {
           <p className="text-sm text-red-600">{run.errorMessage}</p>
         </div>
       ) : null}
+
+      <div>
+        <h2 className="text-xs font-bold uppercase tracking-widest text-muted-foreground mb-2">Correos</h2>
+        {emailEvents.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Este run no registro nodos de correo.</p>
+        ) : (
+          <div className="grid gap-3">
+            {emailEvents.map((event) => {
+              const canRetry = event.status === "failed"
+              const toSummary = event.resolved.to.join(", ") || "Sin destinatarios resueltos"
+
+              return (
+                <div key={event.eventId} className="rounded-xl border border-border bg-background/80 p-3">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="grid gap-1">
+                      <strong className="text-sm text-foreground">{event.resolved.subject || "Correo sin asunto"}</strong>
+                      <span className="text-xs text-muted-foreground">Nodo {event.nodeId}</span>
+                      <span className="text-xs text-muted-foreground">Para: {toSummary}</span>
+                      <span className="text-xs text-muted-foreground">
+                        Reintentos automaticos configurados: {event.retryAttempts}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <BadgeStatus variant={event.status === "succeeded" ? "green" : "red"}>{event.status}</BadgeStatus>
+                      {canRetry ? (
+                        <Button
+                          variant="outline"
+                          size="icon-xs"
+                          title="Reintentar envio"
+                          aria-label="Reintentar envio"
+                          disabled={retryRunEmail.isPending}
+                          onClick={() => {
+                            retryRunEmail.mutate(
+                              { runId: run.id, eventId: event.eventId },
+                              {
+                                onSuccess: () => {
+                                  toast.success("Reenvio ejecutado", {
+                                    description: "El correo se intento enviar nuevamente y el historial del run fue actualizado.",
+                                  })
+                                },
+                                onError: (mutationError) => {
+                                  toast.error("No fue posible reenviar el correo", {
+                                    description:
+                                      mutationError instanceof Error ? mutationError.message : "Intenta nuevamente.",
+                                  })
+                                },
+                              }
+                            )
+                          }}
+                        >
+                          <RotateCcw className="size-3.5" />
+                        </Button>
+                      ) : null}
+                    </div>
+                  </div>
+
+                  <div className="mt-3 grid gap-2">
+                    {event.attempts.map((attempt, index) => (
+                      <div key={`${event.eventId}-${index}`} className="rounded-lg border border-border/70 bg-muted/40 p-2 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span>
+                            Intento {attempt.attemptNumber} · {attempt.phase === "manual" ? "manual" : "automatico"}
+                          </span>
+                          <BadgeStatus variant={attempt.status === "succeeded" ? "green" : "red"}>{attempt.status}</BadgeStatus>
+                        </div>
+                        <div className="mt-1 text-muted-foreground">
+                          {new Date(attempt.startedAt).toLocaleString("es-CO")} - {new Date(attempt.endedAt).toLocaleString("es-CO")}
+                        </div>
+                        {attempt.error ? <div className="mt-1 text-red-600">{attempt.error}</div> : null}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </div>
 
       <div>
         <h2 className="text-xs font-bold uppercase tracking-widest text-muted-foreground mb-2">Artifacts</h2>

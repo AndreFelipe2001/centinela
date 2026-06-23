@@ -188,6 +188,53 @@ const compactStepSchemas = [
     },
     additionalProperties: false,
   },
+  {
+    title: "email-step",
+    type: "object",
+    required: ["email"],
+    properties: {
+      email: {
+        type: "object",
+        required: ["subject"],
+        properties: {
+          toResourceIds: {
+            type: "array",
+            items: { type: "string" },
+          },
+          to: {
+            type: "array",
+            items: { type: "string" },
+          },
+          cc: {
+            type: "array",
+            items: { type: "string" },
+          },
+          bcc: {
+            type: "array",
+            items: { type: "string" },
+          },
+          subject: { type: "string" },
+          text: { type: "string" },
+          html: { type: "string" },
+          attachments: {
+            type: "object",
+            properties: {
+              exports: { type: "string", enum: ["none", "last", "all"] },
+              paths: {
+                type: "array",
+                items: { type: "string" },
+              },
+            },
+            additionalProperties: false,
+          },
+          retryAttempts: { type: "number" },
+          onError: { type: "string", enum: ["fail", "continue"] },
+        },
+        additionalProperties: false,
+      },
+    },
+    additionalProperties: false,
+  },
 ] as const
 
 const compactNestedStepSchemas = compactStepSchemas.map((schema) =>
@@ -220,6 +267,7 @@ export const compactStepCatalog = [
   { type: "each", description: "Itera una coleccion y ejecuta pasos anidados en `do`." },
   { type: "extract", description: "Extrae campos del DOM con `fields`, `pipe` y manejo de errores." },
   { type: "export", description: "Exporta una variable a archivo." },
+  { type: "email", description: "Envia correos con SMTP global, recursos de destinatarios y adjuntos desde exports o rutas explicitas." },
 ] as const
 
 export const flowJsonSchema = {
@@ -506,6 +554,169 @@ export const flowJsonSnippets = [
     context: "steps",
   },
   {
+    label: "step-email-basic",
+    insertText: `{
+  "email": {
+    "to": ["$1"],
+    "subject": "$2",
+    "text": "$3",
+    "attachments": {
+      "exports": "none",
+      "paths": []
+    },
+    "retryAttempts": 0,
+    "onError": "continue"
+  }
+}`,
+    documentation: "Envia un correo simple usando la configuracion SMTP global.",
+    context: "steps",
+  },
+  {
+    label: "step-email-report",
+    insertText: `{
+  "email": {
+    "subject": "Reporte {{__runId}}",
+    "text": "El flujo finalizo correctamente.",
+    "html": "<p>El flujo finalizo correctamente.</p>",
+    "attachments": {
+      "exports": "all",
+      "paths": []
+    },
+    "retryAttempts": 2,
+    "onError": "continue"
+  }
+}`,
+    documentation: "Envia un reporte con todos los exports generados sin detener el flow si el correo falla.",
+    context: "steps",
+  },
+  {
+    label: "step-email-with-resource",
+    insertText: `{
+  "email": {
+    "toResourceIds": ["$1"],
+    "subject": "$2",
+    "text": "$3",
+    "attachments": {
+      "exports": "last",
+      "paths": []
+    },
+    "retryAttempts": 1,
+    "onError": "continue"
+  }
+}`,
+    documentation: "Usa un recurso tipo email para resolver destinatarios por grupo.",
+    context: "steps",
+  },
+  {
+    label: "email-node",
+    insertText: `"email": {
+  "toResourceIds": ["$1"],
+  "subject": "$2",
+  "text": "$3",
+  "attachments": {
+    "exports": "last",
+    "paths": []
+  },
+  "retryAttempts": 1,
+  "onError": "continue"
+}`,
+    documentation: "Nodo email listo para pegar dentro de un step.",
+    context: "steps",
+  },
+  {
+    label: "email-to-resource-ids",
+    insertText: `"toResourceIds": ["$1"]`,
+    documentation: "Lista de recursos tipo email autorizados para el grupo del flujo.",
+    context: "email",
+  },
+  {
+    label: "email-to",
+    insertText: `"to": ["$1"]`,
+    documentation: "Destinatarios manuales del correo.",
+    context: "email",
+  },
+  {
+    label: "email-cc",
+    insertText: `"cc": ["$1"]`,
+    documentation: "Destinatarios en copia.",
+    context: "email",
+  },
+  {
+    label: "email-bcc",
+    insertText: `"bcc": ["$1"]`,
+    documentation: "Destinatarios en copia oculta.",
+    context: "email",
+  },
+  {
+    label: "email-subject",
+    insertText: `"subject": "Reporte {{__runId}}"`,
+    documentation: "Asunto del correo con soporte de interpolacion.",
+    context: "email",
+  },
+  {
+    label: "email-text",
+    insertText: `"text": "El proceso finalizo correctamente."`,
+    documentation: "Cuerpo en texto plano.",
+    context: "email",
+  },
+  {
+    label: "email-html",
+    insertText: `"html": "<p>El proceso finalizo correctamente.</p>"`,
+    documentation: "Cuerpo HTML del correo.",
+    context: "email",
+  },
+  {
+    label: "email-attachments",
+    insertText: `"attachments": {
+  "exports": "last",
+  "paths": []
+}`,
+    documentation: "Configura adjuntos automáticos y rutas explicitas.",
+    context: "email",
+  },
+  {
+    label: "email-retry-attempts",
+    insertText: `"retryAttempts": $1`,
+    documentation: "Cantidad de reintentos automáticos antes de fallar.",
+    context: "email",
+  },
+  {
+    label: "email-on-error-fail",
+    insertText: `"onError": "fail"`,
+    documentation: "Falla el flow si el correo no se logra enviar.",
+    context: "email",
+  },
+  {
+    label: "email-on-error-continue",
+    insertText: `"onError": "continue"`,
+    documentation: "Continua el flow aunque el correo falle.",
+    context: "email",
+  },
+  {
+    label: "email-attachments-last",
+    insertText: `"exports": "last"`,
+    documentation: "Adjunta solo el ultimo export generado.",
+    context: "email-attachments",
+  },
+  {
+    label: "email-attachments-all",
+    insertText: `"exports": "all"`,
+    documentation: "Adjunta todos los exports generados.",
+    context: "email-attachments",
+  },
+  {
+    label: "email-attachments-none",
+    insertText: `"exports": "none"`,
+    documentation: "No adjunta exports automaticamente.",
+    context: "email-attachments",
+  },
+  {
+    label: "email-attachments-paths",
+    insertText: `"paths": ["$1"]`,
+    documentation: "Adjuntos explicitos usando variables o rutas permitidas.",
+    context: "email-attachments",
+  },
+  {
     label: "do-open",
     insertText: `{
   "open": "$1",
@@ -535,6 +746,24 @@ export const flowJsonSnippets = [
   "wait": "domcontentloaded"
 }`,
     documentation: "Click anidado dentro de `do`.",
+    context: "do",
+  },
+  {
+    label: "do-email",
+    insertText: `{
+  "email": {
+    "toResourceIds": ["$1"],
+    "subject": "Reporte {{__runId}}",
+    "text": "$2",
+    "attachments": {
+      "exports": "last",
+      "paths": []
+    },
+    "retryAttempts": 1,
+    "onError": "continue"
+  }
+}`,
+    documentation: "Correo anidado para loops o notificaciones por item.",
     context: "do",
   },
   {

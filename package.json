@@ -5,8 +5,8 @@
   "scripts": {
     "dev": "concurrently --names web,scraping,scheduler --prefix-colors blue,green,yellow \"pnpm dev:web\" \"pnpm dev:scraping-worker\" \"pnpm dev:scheduler\"",
     "dev:web": "next dev --webpack",
-    "dev:scraping-worker": "tsx src/workers/scraping-worker.ts",
-    "dev:scheduler": "tsx src/workers/task-scheduler-worker.ts",
+    "dev:scraping-worker": "tsx watch --clear-screen=false src/workers/scraping-worker.ts",
+    "dev:scheduler": "tsx watch --clear-screen=false src/workers/task-scheduler-worker.ts",
     "build": "next build",
     "start": "concurrently --names web,scraping,scheduler --prefix-colors blue,green,yellow \"next start\" \"pnpm dev:scraping-worker\" \"pnpm dev:scheduler\"",
     "lint": "eslint",
@@ -43,6 +43,7 @@
     "next": "16.2.9",
     "next-auth": "5.0.0-beta.31",
     "next-themes": "^0.4.6",
+    "nodemailer": "^7.0.7",
     "pg": "^8.22.0",
     "playwright": "^1.54.1",
     "prisma": "^7.8.0",

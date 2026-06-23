@@ -52,7 +52,7 @@ export function FlowDebugDialog({ flow, open, onOpenChange }: FlowDebugDialogPro
         {createdRunId ? (
           <div className="grid gap-2">
             <Button asChild className="w-full">
-              <Link href={`/runs/${createdRunId}`}>Ver run de depuracion</Link>
+              <Link href={`/flows/${flow!.id}/runs/${createdRunId}`}>Ver run de depuracion</Link>
             </Button>
             <Button variant="outline" className="w-full" onClick={() => onOpenChange(false)}>
               Cerrar

@@ -317,21 +317,21 @@ export function useRuns() {
   })
 }
 
-export function useRun(id: string, options?: QueryHookOptions) {
+export function useRun(id: string, flowId: string, options?: QueryHookOptions) {
   return useQuery<ScrapingRun & { flowName: string | null; artifacts: ScrapingArtifact[] }>({
     queryKey: runKeys.detail(id),
-    queryFn: () => api(`/api/runs/${id}`),
+    queryFn: () => api(`/api/flows/${flowId}/runs/${id}`),
     enabled: (options?.enabled ?? true) && Boolean(id),
     refetchInterval: 3_000,
   })
 }
 
-export function useRetryRunEmail() {
+export function useRetryRunEmail(flowId: string) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: ({ runId, eventId }: { runId: string; eventId: string }) =>
       api<{ runId: string; eventId: string; attempts: number; status: "succeeded" }>(
-        `/api/runs/${runId}/emails/${eventId}/retry`,
+        `/api/flows/${flowId}/runs/${runId}/emails/${eventId}/retry`,
         {
           method: "POST",
         }

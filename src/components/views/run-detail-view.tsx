@@ -60,8 +60,8 @@ function getArtifactLabel(artifact: {
   return typeof filename === "string" && filename.length > 0 ? filename : artifact.kind
 }
 
-function getArtifactDownloadHref(runId: string, artifactId: string) {
-  return `/api/runs/${runId}/artifacts/${artifactId}`
+function getArtifactDownloadHref(runId: string, flowId: string, artifactId: string) {
+  return `/api/flows/${flowId}/runs/${runId}/artifacts/${artifactId}`
 }
 
 function collectEmailEvents(extractionResult: Record<string, unknown> | null) {
@@ -91,9 +91,9 @@ function collectEmailEvents(extractionResult: Record<string, unknown> | null) {
   return events
 }
 
-export function RunDetailView({ runId, flowId }: { runId: string; flowId?: string }) {
-  const { data: run, isPending, error } = useRun(runId)
-  const retryRunEmail = useRetryRunEmail()
+export function RunDetailView({ runId, flowId }: { runId: string; flowId: string }) {
+  const { data: run, isPending, error } = useRun(runId, flowId)
+  const retryRunEmail = useRetryRunEmail(flowId)
 
   if (isPending) {
     return (
@@ -110,7 +110,7 @@ export function RunDetailView({ runId, flowId }: { runId: string; flowId?: strin
             {error instanceof Error ? error.message : "No fue posible cargar el run."}
           </div>
           <Button asChild variant="outline" size="sm">
-            <Link href={flowId ? `/flows/${flowId}/runs` : "/runs"}>Volver a runs</Link>
+            <Link href={`/flows/${flowId}/runs`}>Volver a runs</Link>
           </Button>
         </div>
       
@@ -125,7 +125,7 @@ export function RunDetailView({ runId, flowId }: { runId: string; flowId?: strin
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="grid gap-2">
           <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-muted-foreground">
-            <Link href={flowId ? `/flows/${flowId}/runs` : "/runs"} className="hover:text-foreground">Runs</Link>
+            <Link href={`/flows/${flowId}/runs`} className="hover:text-foreground">Runs</Link>
             <span>/</span>
             <span>{run.id}</span>
           </div>
@@ -143,7 +143,7 @@ export function RunDetailView({ runId, flowId }: { runId: string; flowId?: strin
         </div>
 
         <Button asChild variant="outline" size="sm">
-          <Link href={flowId ? `/flows/${flowId}/runs` : "/runs"}>Volver</Link>
+          <Link href={`/flows/${flowId}/runs`}>Volver</Link>
         </Button>
       </div>
 
@@ -256,7 +256,7 @@ export function RunDetailView({ runId, flowId }: { runId: string; flowId?: strin
                 <div className="flex items-center gap-2">
                   <span className="text-xs text-muted-foreground">{artifact.contentType}</span>
                   <Button asChild variant="outline" size="sm">
-                    <a href={getArtifactDownloadHref(run.id, artifact.id)}>
+                    <a href={getArtifactDownloadHref(run.id, flowId, artifact.id)}>
                       Descargar
                     </a>
                   </Button>

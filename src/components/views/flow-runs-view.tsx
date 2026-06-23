@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { Trash2 } from "lucide-react"
+import { ArrowLeft, Trash2 } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
 import { BadgeStatus } from "@/components/badge-status"
@@ -81,12 +81,19 @@ export function FlowRunsView({ flowId }: { flowId: string }) {
     }
   }
 
-  return (<>
+  return (<div className="grid gap-5">
 
-      <SectionHeader
-        title="Runs del flujo"
-        description="Ejecuciones reales y depuraciones de este flujo."
-      />
+      <div className="flex items-start justify-between gap-3">
+        <SectionHeader
+          title="Runs del flujo"
+          description="Ejecuciones reales y depuraciones de este flujo."
+        />
+        <Button asChild variant="outline" size="icon-sm" title="Volver al flujo" aria-label="Volver al flujo">
+          <Link href={`/flows/${flowId}`}>
+            <ArrowLeft className="size-4" />
+          </Link>
+        </Button>
+      </div>
 
       {someSelected && (
         <div className="mb-3 flex items-center gap-2">
@@ -207,5 +214,5 @@ export function FlowRunsView({ flowId }: { flowId: string }) {
         onConfirm={handleBulkDelete}
       />
     
-  </>)
+  </div>)
 }

@@ -24,10 +24,6 @@ function assertValidFlowPayload(data: FlowPayload) {
     throw new Error("El grupo del flujo es obligatorio")
   }
 
-  if (!data.type.trim()) {
-    throw new Error("El tipo del flujo es obligatorio")
-  }
-
   if (data.defaultRunProfile && !["safe", "balanced", "aggressive"].includes(data.defaultRunProfile)) {
     throw new Error("El perfil por defecto del flujo no es valido")
   }

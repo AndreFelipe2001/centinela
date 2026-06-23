@@ -14,12 +14,11 @@ export async function POST(req: Request) {
   const { response } = await requireSession()
   if (response) return response
 
-  const { name, groupId, type, status, description, config } = await req.json()
+  const { name, groupId, status, description, config } = await req.json()
   const flow = await prisma.flow.create({
     data: {
       name,
       groupId,
-      type,
       status: status ?? "Borrador",
       description: description ?? "",
       config: config ?? undefined,

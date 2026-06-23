@@ -7,13 +7,12 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   if (response) return response
 
   const { id } = await params
-  const { name, groupId, type, status, description, config } = await req.json()
+  const { name, groupId, status, description, config } = await req.json()
   const flow = await prisma.flow.update({
     where: { id },
     data: {
       name,
       groupId,
-      type,
       status,
       description,
       config: config ?? undefined,

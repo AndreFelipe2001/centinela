@@ -276,7 +276,6 @@ export function FlowConfigView({ flowId }: { flowId: string }) {
           </div>
           <div className="flex flex-wrap gap-2">
             <BadgeStatus variant="blue">{groupName(groups, flow.groupId)}</BadgeStatus>
-            <BadgeStatus variant="gray">{flow.type}</BadgeStatus>
             <BadgeStatus variant={flow.status === "Activo" ? "green" : flow.status === "Pausado" ? "orange" : "gray"}>
               {flow.status}
             </BadgeStatus>

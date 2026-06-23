@@ -66,7 +66,7 @@ export function FlowsView() {
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const [flowName, setFlowName] = useState("")
   const [flowGroup, setFlowGroup] = useState("")
-  const [flowType, setFlowType] = useState("ETL")
+
   const [flowStatus, setFlowStatus] = useState("Activo")
   const [flowDescription, setFlowDescription] = useState("")
   const [flowRunProfile, setFlowRunProfile] = useState("balanced")
@@ -79,7 +79,7 @@ export function FlowsView() {
   const filteredFlows = useMemo(() => {
     return flows.filter((flow) => {
       if (!grupoIdsVer.includes(flow.groupId)) return false
-      const haystack = `${flow.name} ${groupName(groups, flow.groupId)} ${flow.status} ${flow.type}`.toLowerCase()
+      const haystack = `${flow.name} ${groupName(groups, flow.groupId)} ${flow.status}`.toLowerCase()
       return haystack.includes(search.toLowerCase()) && (groupFilter === "all" || flow.groupId === groupFilter)
     })
   }, [flows, grupoIdsVer, search, groupFilter, groups])
@@ -108,7 +108,6 @@ export function FlowsView() {
     setEditingFlow(flow)
     setFlowName(flow.name)
     setFlowGroup(flow.groupId)
-    setFlowType(flow.type)
     setFlowStatus(flow.status)
     setFlowDescription(flow.description)
     setFlowRunProfile(flow.defaultRunProfile)
@@ -124,7 +123,6 @@ export function FlowsView() {
       const flow = await createFlow.mutateAsync({
         name: flowName.trim(),
         groupId: flowGroup,
-        type: flowType,
         status: flowStatus,
         description: flowDescription.trim(),
         defaultRunProfile: flowRunProfile,
@@ -143,7 +141,7 @@ export function FlowsView() {
         description: error instanceof Error ? error.message : "Intenta nuevamente en unos segundos.",
       })
     }
-  }, [flowName, flowGroup, flowType, flowStatus, flowDescription, flowRunProfile, flowConcurrency, currentUserId, asignaciones, perfiles, createFlow, router])
+  }, [flowName, flowGroup, flowStatus, flowDescription, flowRunProfile, flowConcurrency, currentUserId, asignaciones, perfiles, createFlow, router])
 
   const saveEditedFlow = useCallback(async () => {
     if (!editingFlow || !flowName.trim() || !flowGroup) return
@@ -154,7 +152,6 @@ export function FlowsView() {
         id: editingFlow.id,
         name: flowName.trim(),
         groupId: flowGroup,
-        type: flowType,
         status: flowStatus,
         description: flowDescription.trim(),
         defaultRunProfile: flowRunProfile,
@@ -171,7 +168,7 @@ export function FlowsView() {
         description: error instanceof Error ? error.message : "Intenta nuevamente en unos segundos.",
       })
     }
-  }, [editingFlow, flowName, flowGroup, flowType, flowStatus, flowDescription, flowRunProfile, flowConcurrency, asignaciones, perfiles, currentUserId, updateFlow])
+  }, [editingFlow, flowName, flowGroup, flowStatus, flowDescription, flowRunProfile, flowConcurrency, asignaciones, perfiles, currentUserId, updateFlow])
 
   const duplicateFlow = useCallback(async (flow: Flujo) => {
     if (!tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", flow.groupId, "flujos.crear")) return
@@ -180,7 +177,6 @@ export function FlowsView() {
       const duplicated = await createFlow.mutateAsync({
         name: `${flow.name} copia`,
         groupId: flow.groupId,
-        type: flow.type,
         status: "Borrador",
         description: flow.description,
         defaultRunProfile: flow.defaultRunProfile,
@@ -269,11 +265,6 @@ export function FlowsView() {
             key: "group",
             header: "Grupo",
             cell: (flow: Flujo) => groupName(groups, flow.groupId),
-          },
-          {
-            key: "type",
-            header: "Tipo",
-            cell: (flow: Flujo) => flow.type,
           },
           {
             key: "status",
@@ -384,16 +375,6 @@ export function FlowsView() {
               </NativeSelect>
             </label>
             <label className="grid gap-1.5 font-bold text-foreground">
-              Tipo
-              <NativeSelect value={flowType} onChange={(event) => setFlowType(event.target.value)}>
-                <option>ETL</option>
-                <option>Integracion API</option>
-                <option>Validacion</option>
-                <option>Notificacion</option>
-                <option>Proceso batch</option>
-              </NativeSelect>
-            </label>
-            <label className="grid gap-1.5 font-bold text-foreground">
               Estado
               <NativeSelect value={flowStatus} onChange={(event) => setFlowStatus(event.target.value)}>
                 <option>Activo</option>
@@ -439,16 +420,6 @@ export function FlowsView() {
                   .map((group) => (
                     <option key={group.id} value={group.id}>{group.name}</option>
                   ))}
-              </NativeSelect>
-            </label>
-            <label className="grid gap-1.5 font-bold text-foreground">
-              Tipo
-              <NativeSelect value={flowType} onChange={(event) => setFlowType(event.target.value)}>
-                <option>ETL</option>
-                <option>Integracion API</option>
-                <option>Validacion</option>
-                <option>Notificacion</option>
-                <option>Proceso batch</option>
               </NativeSelect>
             </label>
             <label className="grid gap-1.5 font-bold text-foreground">

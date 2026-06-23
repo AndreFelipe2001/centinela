@@ -38,7 +38,6 @@ model Flow {
   id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name               String
   groupId            String?  @map("group_id") @db.Uuid
-  type               String
   status             String   @default("Borrador")
   description        String   @default("")
   config             Json?

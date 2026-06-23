@@ -6,7 +6,6 @@ import { prisma } from "@/lib/prisma"
 export type FlowPayload = {
   name: string
   groupId: string
-  type: string
   status?: string
   description?: string
   defaultRunProfile?: string
@@ -86,7 +85,6 @@ export async function listFlowsService(params?: { page?: number; pageSize?: numb
     where.OR = [
       { name: { contains: search, mode: "insensitive" } },
       { description: { contains: search, mode: "insensitive" } },
-      { type: { contains: search, mode: "insensitive" } },
       { status: { contains: search, mode: "insensitive" } },
     ]
   }
@@ -116,13 +114,11 @@ export async function getFlowService(id: string) {
 
 export async function createFlowService(data: FlowPayload) {
   const normalizedName = data.name.trim()
-  const normalizedType = data.type.trim()
   const normalizedStatus = data.status?.trim() || "Borrador"
   const flow = await prisma.flow.create({
     data: {
       name: normalizedName,
       groupId: data.groupId,
-      type: normalizedType,
       status: normalizedStatus,
       description: data.description?.trim() ?? "",
       defaultRunProfile: data.defaultRunProfile?.trim() || "balanced",
@@ -131,7 +127,6 @@ export async function createFlowService(data: FlowPayload) {
         data.config ?? createSampleFlowConfig({
           id: "workflow-compact-template",
           name: normalizedName,
-          type: normalizedType,
           status: normalizedStatus,
         })
       ),
@@ -147,7 +142,6 @@ export async function updateFlowService(id: string, data: Partial<FlowPayload>) 
     data: {
       ...(data.name !== undefined ? { name: data.name.trim() } : {}),
       ...(data.groupId !== undefined ? { groupId: data.groupId } : {}),
-      ...(data.type !== undefined ? { type: data.type.trim() } : {}),
       ...(data.status !== undefined ? { status: data.status.trim() } : {}),
       ...(data.description !== undefined ? { description: data.description.trim() } : {}),
       ...(data.defaultRunProfile !== undefined ? { defaultRunProfile: data.defaultRunProfile.trim() || "balanced" } : {}),

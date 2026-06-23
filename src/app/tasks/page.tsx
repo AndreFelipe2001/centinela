@@ -1,8 +1,5 @@
-import { requireAuth } from "@/lib/require-auth"
-import { TasksView } from "@/components/views/tasks-view"
+import { redirect } from "next/navigation"
 
-export default async function TasksPage() {
-  await requireAuth("/tasks")
-
-  return <TasksView />
+export default function TasksPage() {
+  redirect("/flows")
 }

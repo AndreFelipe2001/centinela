@@ -91,7 +91,7 @@ function collectEmailEvents(extractionResult: Record<string, unknown> | null) {
   return events
 }
 
-export function RunDetailView({ runId }: { runId: string }) {
+export function RunDetailView({ runId, flowId }: { runId: string; flowId?: string }) {
   const { data: run, isPending, error } = useRun(runId)
   const retryRunEmail = useRetryRunEmail()
 
@@ -110,7 +110,7 @@ export function RunDetailView({ runId }: { runId: string }) {
             {error instanceof Error ? error.message : "No fue posible cargar el run."}
           </div>
           <Button asChild variant="outline" size="sm">
-            <Link href="/runs">Volver a runs</Link>
+            <Link href={flowId ? `/flows/${flowId}/runs` : "/runs"}>Volver a runs</Link>
           </Button>
         </div>
       
@@ -125,7 +125,7 @@ export function RunDetailView({ runId }: { runId: string }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="grid gap-2">
           <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-muted-foreground">
-            <Link href="/runs" className="hover:text-foreground">Runs</Link>
+            <Link href={flowId ? `/flows/${flowId}/runs` : "/runs"} className="hover:text-foreground">Runs</Link>
             <span>/</span>
             <span>{run.id}</span>
           </div>
@@ -143,7 +143,7 @@ export function RunDetailView({ runId }: { runId: string }) {
         </div>
 
         <Button asChild variant="outline" size="sm">
-          <Link href="/runs">Volver</Link>
+          <Link href={flowId ? `/flows/${flowId}/runs` : "/runs"}>Volver</Link>
         </Button>
       </div>
 

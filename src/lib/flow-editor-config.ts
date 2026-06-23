@@ -1,5 +1,5 @@
 const waitUntilEnum = ["domcontentloaded", "load", "networkidle"] as const
-const onErrorEnum = ["partial", "skip", "fail"] as const
+const onErrorEnum = ["partial", "skip", "throw"] as const
 const transformFunctionEnum = [
   "trim",
   "removeWhitespace",
@@ -33,7 +33,7 @@ const compactStepSchemas = [
     required: ["open"],
     properties: {
       open: { type: "string" },
-      wait: { type: "string", enum: [...waitUntilEnum] },
+      wait: { type: "string", enum: ["domcontentloaded", "load", "networkidle", "commit"] },
       timeout: { type: "number" },
     },
     additionalProperties: false,
@@ -43,20 +43,21 @@ const compactStepSchemas = [
     type: "object",
     required: ["wait"],
     properties: {
-      wait: {
-        oneOf: [{ type: "number" }, { type: "string", enum: [...waitUntilEnum] }],
-      },
-      timeout: { type: "number" },
+      wait: { type: "number" },
     },
     additionalProperties: false,
   },
   {
     title: "select-step",
     type: "object",
-    required: ["select", "value"],
+    required: ["select"],
     properties: {
       select: { type: "string" },
       value: { type: "string" },
+      text: { type: "string" },
+      index: { type: "number" },
+      wait: { type: "string", enum: ["domcontentloaded", "load", "networkidle", "commit"] },
+      frame: { type: "string" },
       timeout: { type: "number" },
     },
     additionalProperties: false,
@@ -68,10 +69,11 @@ const compactStepSchemas = [
     properties: {
       type: { type: "string" },
       value: { type: "string" },
-      timeout: { type: "number" },
-      clearFirst: { type: "boolean" },
-      pressEnter: { type: "boolean" },
+      clear: { type: "boolean" },
+      enter: { type: "boolean" },
       delay: { type: "number" },
+      frame: { type: "string" },
+      timeout: { type: "number" },
     },
     additionalProperties: false,
   },
@@ -81,20 +83,23 @@ const compactStepSchemas = [
     required: ["click"],
     properties: {
       click: { type: "string" },
-      wait: { type: "string", enum: [...waitUntilEnum] },
+      wait: { type: "string", enum: ["domcontentloaded", "load", "networkidle", "commit"] },
       timeout: { type: "number" },
-      scrollIntoView: { type: "boolean" },
+      scroll: { type: "boolean" },
+      frame: { type: "string" },
     },
     additionalProperties: false,
   },
   {
     title: "download-step",
     type: "object",
-    required: ["download", "trigger", "file"],
+    required: ["download"],
     properties: {
-      download: { type: "string", enum: ["pdf", "xlsx", "csv", "json"] },
+      download: { type: "string" },
       trigger: { type: "string" },
       file: { type: "string" },
+      scroll: { type: "boolean" },
+      frame: { type: "string" },
       actionTimeout: { type: "number" },
       timeout: { type: "number" },
     },
@@ -166,7 +171,7 @@ const compactStepSchemas = [
     required: ["extract", "fields"],
     properties: {
       extract: { type: "string" },
-      mode: { type: "string", enum: ["append", "replace", "single"] },
+      mode: { type: "string", enum: ["append", "replace"] },
       onError: { type: "string", enum: [...onErrorEnum] },
       timeout: { type: "number" },
       fields: {
@@ -182,7 +187,7 @@ const compactStepSchemas = [
     required: ["export", "as", "file"],
     properties: {
       export: { type: "string" },
-      as: { type: "string", enum: ["xlsx", "json", "csv"] },
+      as: { type: "string", enum: ["xlsx", "json"] },
       file: { type: "string" },
       out: { type: "string" },
       options: {
@@ -664,7 +669,7 @@ export const flowJsonSnippets = [
   }
 }`,
     documentation: "Bloque completo de opciones avanzadas para el nodo export.",
-    context: "steps",
+    context: "export-options",
   },
   {
     label: "export-persist",

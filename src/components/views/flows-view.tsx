@@ -35,7 +35,7 @@ import {
   usePerfiles,
   useUpdateFlow,
 } from "@/hooks/queries"
-import { groupName, gruposConPermiso, puedeCrearFlujo, tienePermisoEnGrupo } from "@/lib/permissions"
+import { groupName, gruposConPermiso, puedeCrearFlujo, tienePermisoEnGrupo, tienePermisoGlobal } from "@/lib/permissions"
 import { DEFAULT_PAGE_SIZE } from "@/lib/pagination"
 import type { Flujo } from "@/lib/store"
 import { useStore } from "@/lib/store"
@@ -324,6 +324,11 @@ export function FlowsView() {
                   {tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", flow.groupId, "flujos.ejecutar") && (
                     <DropdownMenuItem onClick={() => openDebugDialog(flow)}>
                       Depurar flujo
+                    </DropdownMenuItem>
+                  )}
+                  {tienePermisoGlobal(asignaciones, perfiles, currentUserId ?? "", "ejecuciones.ver") && (
+                    <DropdownMenuItem asChild>
+                      <Link href={`/flows/${flow.id}/runs`}>Ver runs</Link>
                     </DropdownMenuItem>
                   )}
                   {tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", flow.groupId, "flujos.crear") && (

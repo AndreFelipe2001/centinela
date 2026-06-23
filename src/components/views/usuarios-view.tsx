@@ -20,7 +20,7 @@ import {
   useUpdateUsuario,
   useUsuarios,
 } from "@/hooks/queries"
-import { groupName, tienePermisoGlobal } from "@/lib/permissions"
+import { tienePermisoGlobal } from "@/lib/permissions"
 import type { Usuario } from "@/lib/store"
 import { useStore } from "@/lib/store"
 
@@ -241,12 +241,13 @@ export function UsuariosView() {
             </label>
             <label className="grid gap-1.5 font-bold text-foreground">
               Email
-              <Input type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="email@ejemplo.com" />
+              <Input type="email" autoComplete="off" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="email@ejemplo.com" />
             </label>
             <label className="grid gap-1.5 font-bold text-foreground">
               {editId ? "Nueva contrasena" : "Contrasena"}
               <Input
                 type="password"
+                autoComplete="new-password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
                 placeholder={editId ? "Dejar en blanco para conservarla" : "Minimo 6 caracteres"}
@@ -266,9 +267,16 @@ export function UsuariosView() {
               <div className="grid gap-1.5">
                 {asigState.map((assignment) => (
                   <div key={assignment.tempId} className="flex items-center gap-2 rounded-xl border border-border bg-muted p-2">
-                    <span className="min-w-[140px] text-sm font-bold text-foreground">
-                      {groupName(groups, assignment.grupoId)}
-                    </span>
+                    <NativeSelect
+                      value={assignment.grupoId}
+                      onChange={(event) => updateAsignacionRow(assignment.tempId, "grupoId", event.target.value)}
+                      className="min-w-[140px]"
+                    >
+                      {groups.filter((group) => group.id === assignment.grupoId || !asigState.some((a) => a.grupoId === group.id))
+                        .map((group) => (
+                          <option key={group.id} value={group.id}>{group.name}</option>
+                      ))}
+                    </NativeSelect>
                     <NativeSelect
                       value={assignment.perfilId}
                       onChange={(event) => updateAsignacionRow(assignment.tempId, "perfilId", event.target.value)}

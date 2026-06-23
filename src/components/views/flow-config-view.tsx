@@ -4,6 +4,7 @@ import dynamic from "next/dynamic"
 import Link from "next/link"
 import { useCallback, useEffect, useState } from "react"
 import {
+  Activity,
   ArrowLeft,
   Bug,
   FolderClock,
@@ -288,6 +289,13 @@ export function FlowConfigView({ flowId }: { flowId: string }) {
               <ArrowLeft className="size-4" />
             </Link>
           </Button>
+          {canRun && (
+            <Button asChild variant="outline" size="icon-sm" title="Ver runs del flujo" aria-label="Ver runs del flujo">
+              <Link href={`/flows/${flowId}/runs`}>
+                <Activity className="size-4" />
+              </Link>
+            </Button>
+          )}
           <Button
             variant="outline"
             size="icon-sm"

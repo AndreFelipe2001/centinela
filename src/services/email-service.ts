@@ -1,5 +1,3 @@
-import "server-only"
-
 import { existsSync } from "node:fs"
 import { basename, resolve } from "node:path"
 import nodemailer from "nodemailer"

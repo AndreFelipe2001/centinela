@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync, unlinkSync } from "node:fs"
 import { extname, resolve } from "node:path"
 import { Prisma, type Flow, type Resource } from "@prisma/client"
 import { createId } from "@centinela/scraping-engine/packages/shared/src/platform"
@@ -907,6 +907,35 @@ export async function getScrapingRunDetailService(id: string) {
     flowName: run.flow?.name ?? null,
     artifacts: run.artifacts.map(toArtifactDto),
   }
+}
+
+export async function listScrapingRunsByFlowService(flowId: string) {
+  const runs = await prisma.scrapingRun.findMany({
+    where: { flowId },
+    orderBy: { createdAt: "desc" },
+    take: 100,
+  })
+
+  return runs.map(toRunDto)
+}
+
+export async function deleteRunService(runId: string) {
+  const run = await prisma.scrapingRun.findUnique({
+    where: { id: runId },
+    include: { artifacts: { select: { location: true } } },
+  })
+
+  if (!run) {
+    throw new Error("Run not found")
+  }
+
+  for (const artifact of run.artifacts) {
+    if (artifact.location && existsSync(artifact.location)) {
+      unlinkSync(artifact.location)
+    }
+  }
+
+  await prisma.scrapingRun.delete({ where: { id: runId } })
 }
 
 export async function getRunArtifactForDownloadService(runId: string, artifactId: string) {

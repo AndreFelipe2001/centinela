@@ -6,7 +6,6 @@ import { usePathname } from "next/navigation"
 import { signOut, useSession } from "next-auth/react"
 import {
   Activity,
-  Calendar,
   Database,
   GitBranch,
   LayoutDashboard,
@@ -36,8 +35,6 @@ const navSections: { section: string; items: NavItem[] }[] = [
     section: "Operaciones",
     items: [
       { href: "/flows", label: "Flujos", icon: GitBranch, permiso: null },
-      { href: "/tasks", label: "Programacion", icon: Calendar, permiso: null },
-      { href: "/runs", label: "Runs", icon: Activity, permiso: "ejecuciones.ver" },
       { href: "/logs", label: "Historial", icon: Activity, permiso: "ejecuciones.ver" },
       { href: "/resources", label: "Recursos", icon: Database, permiso: "recursos.ver" },
     ],

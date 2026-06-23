@@ -306,6 +306,7 @@ export function useDebugFlowRun() {
 export const runKeys = {
   all: ["runs"] as const,
   detail: (id: string) => ["runs", id] as const,
+  byFlow: (flowId: string) => ["runs", "flow", flowId] as const,
 }
 
 export function useRuns() {
@@ -337,6 +338,42 @@ export function useRetryRunEmail() {
       ),
     onSuccess: async (_data, variables) => {
       await qc.invalidateQueries({ queryKey: runKeys.detail(variables.runId) })
+      await qc.invalidateQueries({ queryKey: runKeys.all })
+    },
+  })
+}
+
+export function useFlowRuns(flowId: string) {
+  return useQuery<ScrapingRun[]>({
+    queryKey: runKeys.byFlow(flowId),
+    queryFn: () => api(`/api/flows/${flowId}/runs`),
+    enabled: Boolean(flowId),
+    refetchInterval: 3_000,
+  })
+}
+
+export function useDeleteRun() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ flowId, runId }: { flowId: string; runId: string }) =>
+      api(`/api/flows/${flowId}/runs/${runId}`, { method: "DELETE" }),
+    onSuccess: async (_data, { flowId }) => {
+      await qc.invalidateQueries({ queryKey: runKeys.byFlow(flowId) })
+      await qc.invalidateQueries({ queryKey: runKeys.all })
+    },
+  })
+}
+
+export function useBulkDeleteRuns() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ flowId, ids }: { flowId: string; ids: string[] }) =>
+      api(`/api/flows/${flowId}/runs`, {
+        method: "DELETE",
+        body: JSON.stringify({ ids }),
+      }),
+    onSuccess: async (_data, { flowId }) => {
+      await qc.invalidateQueries({ queryKey: runKeys.byFlow(flowId) })
       await qc.invalidateQueries({ queryKey: runKeys.all })
     },
   })

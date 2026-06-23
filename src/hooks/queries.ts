@@ -151,7 +151,6 @@ export function useCreateFlow() {
     mutationFn: (data: {
       name: string
       groupId: string
-      type: string
       status?: string
       description?: string
       defaultRunProfile?: string

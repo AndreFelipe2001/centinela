@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic"
 import Link from "next/link"
+import { loader } from "@monaco-editor/react"
 import { useCallback, useEffect, useState } from "react"
 import {
   Activity,
@@ -60,6 +61,7 @@ const MonacoEditor = dynamic(() => import("@monaco-editor/react"), {
 })
 
 let monacoConfigured = false
+let monacoLoaderConfigured = false
 
 type MonacoModule = typeof import("monaco-editor")
 type MonacoWithJson = MonacoModule & {
@@ -70,6 +72,15 @@ type MonacoWithJson = MonacoModule & {
       }
     }
   }
+}
+
+if (!monacoLoaderConfigured) {
+  loader.config({
+    paths: {
+      vs: "/monaco/vs",
+    },
+  })
+  monacoLoaderConfigured = true
 }
 
 function detectJsonContext(textUntilCursor: string) {

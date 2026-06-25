@@ -436,18 +436,39 @@ export function useUsuariosPaginated(page: number, pageSize: number, search: str
 export function useCreateUsuario() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (data: { nombre: string; email: string; password: string }) =>
+    mutationFn: (data: {
+      nombre: string
+      email: string
+      password: string
+      asignaciones?: { grupoId: string; perfilId: string }[]
+    }) =>
       api<Usuario>("/api/usuarios", { method: "POST", body: JSON.stringify(data) }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: usuarioKeys.all }),
+    onSuccess: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: usuarioKeys.all }),
+        qc.invalidateQueries({ queryKey: asignacionKeys.all }),
+      ])
+    },
   })
 }
 
 export function useUpdateUsuario() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, ...data }: { id: string; nombre: string; email: string; password?: string }) =>
+    mutationFn: ({ id, ...data }: {
+      id: string
+      nombre: string
+      email: string
+      password?: string
+      asignaciones?: { grupoId: string; perfilId: string }[]
+    }) =>
       api<Usuario>(`/api/usuarios/${id}`, { method: "PUT", body: JSON.stringify(data) }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: usuarioKeys.all }),
+    onSuccess: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: usuarioKeys.all }),
+        qc.invalidateQueries({ queryKey: asignacionKeys.all }),
+      ])
+    },
   })
 }
 

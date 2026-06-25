@@ -12,6 +12,45 @@ async function assertPermission(session: { user: { id: string } }, permiso: stri
   }
 }
 
+type AssignmentInput = {
+  grupoId: string
+  perfilId: string
+}
+
+function normalizeAssignments(input: unknown): AssignmentInput[] {
+  if (!Array.isArray(input)) {
+    return []
+  }
+
+  const normalized = input
+    .map((item) => {
+      if (!item || typeof item !== "object") {
+        return null
+      }
+
+      const grupoId = typeof (item as { grupoId?: unknown }).grupoId === "string"
+        ? (item as { grupoId: string }).grupoId.trim()
+        : ""
+      const perfilId = typeof (item as { perfilId?: unknown }).perfilId === "string"
+        ? (item as { perfilId: string }).perfilId.trim()
+        : ""
+
+      if (!grupoId || !perfilId) {
+        return null
+      }
+
+      return { grupoId, perfilId }
+    })
+    .filter((item): item is AssignmentInput => item !== null)
+
+  const uniqueGroupIds = new Set(normalized.map((assignment) => assignment.grupoId))
+  if (uniqueGroupIds.size !== normalized.length) {
+    throw new Error("No puedes repetir el mismo grupo en las asignaciones.")
+  }
+
+  return normalized
+}
+
 export async function GET(req: Request) {
   const { session, response } = await requireSession()
   if (response) return response
@@ -67,15 +106,40 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 })
   }
 
-  const { nombre, email, password } = await req.json()
-  const usuario = await prisma.user.create({
-    data: {
-      name: nombre,
-      email,
-      password: await bcrypt.hash(password, 10),
-    },
-    select: { id: true, name: true, email: true },
-  })
+  try {
+    const { nombre, email, password, asignaciones } = await req.json()
+    const normalizedAssignments = normalizeAssignments(asignaciones)
 
-  return NextResponse.json({ id: usuario.id, nombre: usuario.name, email: usuario.email }, { status: 201 })
+    const usuario = await prisma.$transaction(async (tx) => {
+      const createdUser = await tx.user.create({
+        data: {
+          name: nombre,
+          email,
+          password: await bcrypt.hash(password, 10),
+        },
+        select: { id: true, name: true, email: true },
+      })
+
+      if (normalizedAssignments.length > 0) {
+        await tx.asignacion.createMany({
+          data: normalizedAssignments.map((assignment) => ({
+            usuarioId: createdUser.id,
+            grupoId: assignment.grupoId,
+            perfilId: assignment.perfilId,
+          })),
+        })
+      }
+
+      return createdUser
+    })
+
+    return NextResponse.json({ id: usuario.id, nombre: usuario.name, email: usuario.email }, { status: 201 })
+  } catch (error) {
+    return NextResponse.json(
+      {
+        error: error instanceof Error ? error.message : "No fue posible crear el usuario.",
+      },
+      { status: 400 }
+    )
+  }
 }

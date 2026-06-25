@@ -3,6 +3,7 @@ import Credentials from "next-auth/providers/credentials"
 import { PrismaAdapter } from "@auth/prisma-adapter"
 import bcrypt from "bcryptjs"
 import { prisma } from "./prisma"
+import { buildAbsoluteAppUrl, getConfiguredAppUrl } from "./app-url"
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   adapter: PrismaAdapter(prisma),
@@ -54,6 +55,26 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         session.user.name = token.name as string
       }
       return session
+    },
+    async redirect({ url, baseUrl }) {
+      const appUrl = getConfiguredAppUrl() ?? baseUrl
+
+      if (url.startsWith("/")) {
+        return `${appUrl}${url}`
+      }
+
+      try {
+        const parsed = new URL(url)
+        const configuredOrigin = new URL(appUrl).origin
+
+        if (parsed.origin === configuredOrigin) {
+          return parsed.toString()
+        }
+
+        return buildAbsoluteAppUrl(`${parsed.pathname}${parsed.search}${parsed.hash}`) ?? appUrl
+      } catch {
+        return appUrl
+      }
     },
   },
   session: { strategy: "jwt" },

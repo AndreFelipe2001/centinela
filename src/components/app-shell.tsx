@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { usePathname } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 import { signOut, useSession } from "next-auth/react"
 import {
   Activity,
@@ -14,6 +14,7 @@ import {
   Users,
 } from "lucide-react"
 import { useAsignaciones, usePerfiles } from "@/hooks/queries"
+import { normalizeRedirectTarget } from "@/lib/app-url"
 import { tienePermisoGlobal } from "@/lib/permissions"
 import { useStore } from "@/lib/store"
 import { cn } from "@/lib/utils"
@@ -53,6 +54,7 @@ const navSections: { section: string; items: NavItem[] }[] = [
 
 function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
+  const router = useRouter()
   const { data: session, status } = useSession()
   const { currentUserId, setCurrentUser } = useStore()
   const canLoadProtectedData = pathname !== "/login" && status === "authenticated"
@@ -66,6 +68,16 @@ function AppShell({ children }: { children: React.ReactNode }) {
   React.useEffect(() => {
     setCurrentUser(userId)
   }, [userId, setCurrentUser])
+
+  async function handleSignOut() {
+    const result = await signOut({
+      redirect: false,
+      callbackUrl: "/login",
+    })
+
+    router.replace(normalizeRedirectTarget(result?.url, "/login"))
+    router.refresh()
+  }
 
   if (pathname === "/login") {
     return <>{children}</>
@@ -97,7 +109,7 @@ function AppShell({ children }: { children: React.ReactNode }) {
                 size="xs"
                 variant="ghost"
                 className="text-sidebar-foreground/70 hover:bg-white/10 hover:text-white"
-                onClick={() => signOut({ callbackUrl: "/login" })}
+                onClick={handleSignOut}
               >
                 Cerrar sesion
               </Button>

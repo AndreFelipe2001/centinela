@@ -4,6 +4,7 @@ import { signIn } from "next-auth/react"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { toast } from "sonner"
+import { normalizeRedirectTarget } from "@/lib/app-url"
 
 interface LoginFormProps {
   callbackUrl: string
@@ -38,7 +39,7 @@ export function LoginForm({ callbackUrl }: LoginFormProps) {
     toast.success("Sesion iniciada", {
       description: "Redirigiendo al sistema.",
     })
-    router.replace(result.url ?? callbackUrl)
+    router.replace(normalizeRedirectTarget(result.url, callbackUrl))
     router.refresh()
   }
 

@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from "react"
 import { X } from "lucide-react"
+import { toast } from "sonner"
 import { ConfirmActionDialog } from "@/components/confirm-action-dialog"
 import { DataTable } from "@/components/data-table"
 import { ModalWrapper } from "@/components/modals/modal-wrapper"
@@ -11,9 +12,7 @@ import { Input } from "@/components/ui/input"
 import { NativeSelect } from "@/components/ui/native-select"
 import {
   useAsignaciones,
-  useCreateAsignacion,
   useCreateUsuario,
-  useDeleteAsignacion,
   useDeleteUsuario,
   useGroups,
   usePerfiles,
@@ -24,6 +23,10 @@ import { tienePermisoGlobal } from "@/lib/permissions"
 import type { Usuario } from "@/lib/store"
 import { useStore } from "@/lib/store"
 
+function createTempAssignmentId() {
+  return `temp_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
+}
+
 export function UsuariosView() {
   const { currentUserId } = useStore()
   const { data: usuarios = [] } = useUsuarios()
@@ -33,8 +36,6 @@ export function UsuariosView() {
   const createUsuario = useCreateUsuario()
   const updateUsuario = useUpdateUsuario()
   const deleteUsuario = useDeleteUsuario()
-  const createAsignacion = useCreateAsignacion()
-  const deleteAsignacion = useDeleteAsignacion()
   const [modalOpen, setModalOpen] = useState(false)
   const [editId, setEditId] = useState<string | null>(null)
   const [nombre, setNombre] = useState("")
@@ -72,86 +73,95 @@ export function UsuariosView() {
     setModalOpen(true)
   }, [asignaciones])
 
-  const saveUsuario = useCallback(() => {
-    if (!nombre.trim() || !email.trim()) return
-    if (!editId && password.trim().length < 6) return
-    if (!canManage) return
-
-    if (editId) {
-      updateUsuario.mutate({
-        id: editId,
-        nombre: nombre.trim(),
-        email: email.trim(),
-        ...(password.trim() ? { password: password.trim() } : {}),
+  const saveUsuario = useCallback(async () => {
+    if (!nombre.trim() || !email.trim()) {
+      toast.error("Completa la informacion del usuario", {
+        description: "Nombre y correo son obligatorios.",
       })
-    } else {
-      createUsuario.mutate(
-        { nombre: nombre.trim(), email: email.trim(), password: password.trim() },
-        {
-          onSuccess: (data) => {
-            const userId = (data as { id: string }).id
-
-            asigState.forEach((assignment) => {
-              if (assignment.tempId.startsWith("temp_")) {
-                createAsignacion.mutate({
-                  usuarioId: userId,
-                  grupoId: assignment.grupoId,
-                  perfilId: assignment.perfilId,
-                })
-              }
-            })
-          },
-        }
-      )
+      return
     }
 
-    if (editId) {
-      const keptIds: string[] = []
-
-      asigState.forEach((assignment) => {
-        if (assignment.tempId.startsWith("temp_")) {
-          createAsignacion.mutate({
-            usuarioId: editId,
-            grupoId: assignment.grupoId,
-            perfilId: assignment.perfilId,
-          })
-        } else {
-          const existing = asignaciones.find((item) => item.id === assignment.tempId)
-
-          if (existing && existing.perfilId !== assignment.perfilId) {
-            deleteAsignacion.mutate(assignment.tempId)
-            createAsignacion.mutate({
-              usuarioId: editId,
-              grupoId: assignment.grupoId,
-              perfilId: assignment.perfilId,
-            })
-          }
-
-          keptIds.push(assignment.tempId)
-        }
+    if (!editId && password.trim().length < 6) {
+      toast.error("Contrasena invalida", {
+        description: "La contrasena inicial debe tener al menos 6 caracteres.",
       })
-
-      const toRemove = asignaciones.filter((assignment) => assignment.usuarioId === editId && !keptIds.includes(assignment.id))
-      toRemove.forEach((assignment) => deleteAsignacion.mutate(assignment.id))
+      return
     }
 
-    setModalOpen(false)
-  }, [nombre, email, password, editId, asigState, canManage, createUsuario, updateUsuario, createAsignacion, deleteAsignacion, asignaciones])
+    if (!canManage) {
+      toast.error("No tienes permisos para administrar usuarios.")
+      return
+    }
+
+    const payload = {
+      nombre: nombre.trim(),
+      email: email.trim(),
+      ...(password.trim() ? { password: password.trim() } : {}),
+      asignaciones: asigState.map((assignment) => ({
+        grupoId: assignment.grupoId,
+        perfilId: assignment.perfilId,
+      })),
+    }
+
+    try {
+      if (editId) {
+        await updateUsuario.mutateAsync({
+          id: editId,
+          ...payload,
+        })
+        toast.success("Usuario actualizado", {
+          description: `Los cambios de "${nombre.trim()}" fueron guardados.`,
+        })
+      } else {
+        await createUsuario.mutateAsync({
+          ...payload,
+          password: password.trim(),
+        })
+        toast.success("Usuario creado", {
+          description: `El usuario "${nombre.trim()}" quedo registrado.`,
+        })
+      }
+
+      setModalOpen(false)
+    } catch (error) {
+      toast.error(editId ? "No fue posible actualizar el usuario" : "No fue posible crear el usuario", {
+        description: error instanceof Error ? error.message : "Intenta nuevamente en unos segundos.",
+      })
+    }
+  }, [nombre, email, password, editId, asigState, canManage, updateUsuario, createUsuario])
 
   const deleteUsuarioAction = useCallback(() => {
     if (!canManage || !userToDelete) return
-    deleteUsuario.mutate(userToDelete.id)
+    deleteUsuario.mutate(userToDelete.id, {
+      onSuccess: () => {
+        toast.success("Usuario eliminado", {
+          description: `El usuario "${userToDelete.nombre}" fue eliminado.`,
+        })
+      },
+      onError: (error) => {
+        toast.error("No fue posible eliminar el usuario", {
+          description: error instanceof Error ? error.message : "Intenta nuevamente en unos segundos.",
+        })
+      },
+    })
     setUserToDelete(null)
   }, [canManage, deleteUsuario, userToDelete])
 
   const addAsignacion = useCallback(() => {
+    if (perfiles.length === 0) {
+      toast.error("No hay perfiles disponibles", {
+        description: "Crea al menos un perfil antes de agregar asignaciones.",
+      })
+      return
+    }
+
     const availableGroups = groups.filter((group) => !asigState.some((assignment) => assignment.grupoId === group.id))
     if (availableGroups.length === 0) return
 
     setAsigState((previous) => [
       ...previous,
       {
-        tempId: `temp_${crypto.randomUUID()}`,
+        tempId: createTempAssignmentId(),
         grupoId: availableGroups[0].id,
         perfilId: perfiles[0]?.id ?? "",
       },

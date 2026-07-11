@@ -1,20 +1,17 @@
 import { NextResponse } from "next/server"
 import { requireSession } from "@/lib/auth-guard"
-import { assertGlobalPermission } from "@/lib/server-permissions"
+import { assertAdminUser } from "@/lib/server-permissions"
 import { prisma } from "@/lib/prisma"
 import { Prisma } from "@prisma/client"
 
-async function assertPermission(session: { user: { id: string } }, permiso: string) {
-  try {
-    await assertGlobalPermission(session.user.id, permiso)
-  } catch {
-    throw new Error("Forbidden")
-  }
-}
-
 export async function GET() {
-  const { response } = await requireSession()
+  const { session, response } = await requireSession()
   if (response) return response
+  try {
+    await assertAdminUser(session.user.id)
+  } catch {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+  }
 
   const groups = await prisma.grupo.findMany({ orderBy: { name: "asc" } })
   return NextResponse.json(groups)
@@ -24,7 +21,7 @@ export async function POST(req: Request) {
   const { session, response } = await requireSession()
   if (response) return response
   try {
-    await assertPermission(session, "sistema.asignaciones")
+    await assertAdminUser(session.user.id)
   } catch {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 })
   }

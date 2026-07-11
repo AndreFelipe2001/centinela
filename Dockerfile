@@ -47,12 +47,23 @@ ENV NODE_ENV=production \
     CRAWLEE_STORAGE_DIR=/app/artifacts/scraping-storage \
     TASK_SCHEDULER_TIMEZONE=America/Bogota \
     PRISMA_CLI_BINARY_TARGETS=debian-openssl-3.0.x \
+    ENABLE_XVFB=0 \
+    ENABLE_VNC=0 \
+    ENABLE_NOVNC=0 \
+    DISPLAY=:99 \
+    XVFB_WHD=1600x900x24 \
+    VNC_PORT=5900 \
+    NOVNC_PORT=6080 \
     PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 
 WORKDIR /app
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    fluxbox \
     tini \
+    websockify \
+    x11vnc \
+    xvfb \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder /app/node_modules ./node_modules
@@ -78,6 +89,8 @@ RUN mkdir -p /app/artifacts /app/artifacts/scraping-storage /ms-playwright \
 USER node
 
 EXPOSE 3000
+EXPOSE 5900
+EXPOSE 6080
 
 ENTRYPOINT ["tini", "--", "docker-entrypoint.sh"]
 CMD ["web"]

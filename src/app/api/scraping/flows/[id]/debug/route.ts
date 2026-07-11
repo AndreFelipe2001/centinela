@@ -32,7 +32,7 @@ export async function POST(_request: Request, context: RouteContext) {
   }
 
   try {
-    await assertGroupPermission(session.user.id, flow.groupId, "flujos.ejecutar")
+    await assertGroupPermission(session.user.id, flow.groupId, "flujos.depurar")
   } catch {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 })
   }

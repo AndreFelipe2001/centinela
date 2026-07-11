@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 import { requireActionUser } from "@/lib/action-auth"
-import { assertGroupPermission } from "@/lib/server-permissions"
+import { assertGroupPermission, getAuthorizedGroupIdsForPermission } from "@/lib/server-permissions"
 import {
   createFlowService,
   deleteFlowService,
@@ -49,25 +49,30 @@ async function getAuthorizedFlow(userId: string, flowId: string, permiso: string
 }
 
 export async function listFlowsAction(params?: { page?: number; pageSize?: number; search?: string }) {
-  await requireActionUser()
-  return listFlowsService(params)
+  const user = await requireActionUser()
+  if (user.isAdmin) {
+    return listFlowsService(params)
+  }
+
+  const groupIds = await getAuthorizedGroupIdsForPermission(user.id, "flujos.ver")
+  return listFlowsService({ ...params, groupIds })
 }
 
 export async function getFlowAction(id: string) {
-  const userId = await requireActionUser()
-  return getAuthorizedFlow(userId, id, "flujos.ver")
+  const user = await requireActionUser()
+  return getAuthorizedFlow(user.id, id, "flujos.ver")
 }
 
 export async function listFlowVersionsAction(flowId: string) {
-  const userId = await requireActionUser()
-  await getAuthorizedFlow(userId, flowId, "flujos.ver")
+  const user = await requireActionUser()
+  await getAuthorizedFlow(user.id, flowId, "flujos.ver")
   return listFlowVersionsService(flowId)
 }
 
 export async function createFlowAction(data: FlowPayload) {
-  const userId = await requireActionUser()
+  const user = await requireActionUser()
   assertValidFlowPayload(data)
-  await assertGroupPermission(userId, data.groupId, "flujos.crear")
+  await assertGroupPermission(user.id, data.groupId, "flujos.crear")
 
   const flow = await createFlowService(data)
   revalidatePath("/")
@@ -77,11 +82,11 @@ export async function createFlowAction(data: FlowPayload) {
 }
 
 export async function updateFlowAction(id: string, data: Partial<FlowPayload>) {
-  const userId = await requireActionUser()
-  const currentFlow = await getAuthorizedFlow(userId, id, "flujos.editar")
+  const user = await requireActionUser()
+  const currentFlow = await getAuthorizedFlow(user.id, id, "flujos.editar")
 
   if (data.groupId && data.groupId !== currentFlow.groupId) {
-    await assertGroupPermission(userId, data.groupId, "flujos.crear")
+    await assertGroupPermission(user.id, data.groupId, "flujos.crear")
   }
 
   const flow = await updateFlowService(id, data)
@@ -92,10 +97,10 @@ export async function updateFlowAction(id: string, data: Partial<FlowPayload>) {
 }
 
 export async function updateFlowConfigAction(id: string, config: Record<string, unknown>) {
-  const userId = await requireActionUser()
-  await getAuthorizedFlow(userId, id, "flujos.editar")
+  const user = await requireActionUser()
+  await getAuthorizedFlow(user.id, id, "flujos.configurar")
 
-  const flow = await saveFlowConfigVersionService(id, userId, config)
+  const flow = await saveFlowConfigVersionService(id, user.id, config)
   revalidatePath("/")
   revalidatePath("/flows")
   revalidatePath(`/flows/${id}`)
@@ -103,8 +108,8 @@ export async function updateFlowConfigAction(id: string, config: Record<string, 
 }
 
 export async function restoreFlowVersionAction(flowId: string, versionId: string) {
-  const userId = await requireActionUser()
-  await getAuthorizedFlow(userId, flowId, "flujos.editar")
+  const user = await requireActionUser()
+  await getAuthorizedFlow(user.id, flowId, "flujos.configurar")
 
   const flow = await restoreFlowConfigVersionService(flowId, versionId)
   revalidatePath("/")
@@ -114,8 +119,8 @@ export async function restoreFlowVersionAction(flowId: string, versionId: string
 }
 
 export async function deleteFlowAction(id: string) {
-  const userId = await requireActionUser()
-  await getAuthorizedFlow(userId, id, "flujos.eliminar")
+  const user = await requireActionUser()
+  await getAuthorizedFlow(user.id, id, "flujos.eliminar")
 
   await deleteFlowService(id)
   revalidatePath("/")

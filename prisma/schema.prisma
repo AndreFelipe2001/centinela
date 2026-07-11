@@ -12,6 +12,7 @@ model User {
   name           String          @map("nombre")
   email          String          @unique
   password       String          @default("")
+  isAdmin        Boolean         @default(false) @map("is_admin")
   emailVerified  DateTime?       @db.Timestamptz(6)
   image          String?
   createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)

@@ -3,11 +3,15 @@ import { auth } from "@/lib/auth"
 
 export async function requireActionUser() {
   const session = await auth()
-  const userId = session?.user?.id
+  const user = session?.user
+  const userId = user?.id
 
   if (!userId) {
     throw new Error("Unauthorized")
   }
 
-  return userId
+  return {
+    id: userId,
+    isAdmin: Boolean(user?.isAdmin),
+  }
 }

@@ -70,7 +70,9 @@ function getFlowVersionDelegate() {
   return client.flowConfigVersion
 }
 
-export async function listFlowsService(params?: { page?: number; pageSize?: number; search?: string }) {
+export async function listFlowsService(params?: { page?: number; pageSize?: number; search?: string; groupIds?: string[] }) {
+  const groupIds = params?.groupIds?.filter(Boolean)
+
   if (!params) {
     const flows = await prisma.flow.findMany({ orderBy: { createdAt: "desc" } })
     return flows.map(toFlowDto)
@@ -81,6 +83,14 @@ export async function listFlowsService(params?: { page?: number; pageSize?: numb
   const search = params.search || ""
 
   const where: Record<string, unknown> = {}
+  if (groupIds && groupIds.length > 0) {
+    where.groupId = { in: groupIds }
+  } else if (params.groupIds) {
+    if (params.page !== undefined) {
+      return { data: [], total: 0, page, pageSize, totalPages: 0 }
+    }
+    return []
+  }
   if (search) {
     where.OR = [
       { name: { contains: search, mode: "insensitive" } },

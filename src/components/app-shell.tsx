@@ -25,6 +25,7 @@ interface NavItem {
   label: string
   icon: React.ComponentType<{ className?: string }>
   permiso: string | null
+  adminOnly?: boolean
 }
 
 const navSections: { section: string; items: NavItem[] }[] = [
@@ -35,8 +36,8 @@ const navSections: { section: string; items: NavItem[] }[] = [
   {
     section: "Operaciones",
     items: [
-      { href: "/flows", label: "Flujos", icon: GitBranch, permiso: null },
-      { href: "/logs", label: "Historial", icon: Activity, permiso: "ejecuciones.ver" },
+      { href: "/flows", label: "Flujos", icon: GitBranch, permiso: "flujos.ver" },
+      { href: "/logs", label: "Historial", icon: Activity, permiso: null, adminOnly: true },
       { href: "/resources", label: "Recursos", icon: Database, permiso: "recursos.ver" },
     ],
   },
@@ -44,10 +45,10 @@ const navSections: { section: string; items: NavItem[] }[] = [
   {
     section: "ADMINISTRACION",
     items: [
-      { href: "/admin/general", label: "General", icon: Mail, permiso: "admin.settings" },
-      { href: "/usuarios", label: "Usuarios", icon: Users, permiso: "sistema.usuarios" },
-      { href: "/perfiles", label: "Perfiles", icon: Settings, permiso: "sistema.perfiles" },
-      { href: "/groups", label: "Grupos", icon: Users, permiso: null },
+      { href: "/admin/general", label: "General", icon: Mail, permiso: null, adminOnly: true },
+      { href: "/usuarios", label: "Usuarios", icon: Users, permiso: null, adminOnly: true },
+      { href: "/perfiles", label: "Perfiles", icon: Settings, permiso: null, adminOnly: true },
+      { href: "/groups", label: "Grupos", icon: Users, permiso: null, adminOnly: true },
     ],
   },
 ]
@@ -56,7 +57,7 @@ function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const router = useRouter()
   const { data: session, status } = useSession()
-  const { currentUserId, setCurrentUser } = useStore()
+  const { currentUserId, currentUserIsAdmin, setCurrentUser } = useStore()
   const canLoadProtectedData = pathname !== "/login" && status === "authenticated"
   const { data: asignaciones = [] } = useAsignaciones({ enabled: canLoadProtectedData })
   const { data: perfiles = [] } = usePerfiles({ enabled: canLoadProtectedData })
@@ -66,8 +67,8 @@ function AppShell({ children }: { children: React.ReactNode }) {
   const sessionLoading = status === "loading"
 
   React.useEffect(() => {
-    setCurrentUser(userId)
-  }, [userId, setCurrentUser])
+    setCurrentUser(userId, Boolean(sessionUser?.isAdmin))
+  }, [userId, sessionUser?.isAdmin, setCurrentUser])
 
   async function handleSignOut() {
     const result = await signOut({
@@ -134,11 +135,14 @@ function AppShell({ children }: { children: React.ReactNode }) {
                 {section.items.map((item) => {
                   const Icon = item.icon
                   const permiso = item.permiso
+                  const isAdminOnly = item.adminOnly ?? false
                   const hasPermiso = sessionLoading
                     ? true
-                    : permiso
-                      ? tienePermisoGlobal(asignaciones, perfiles, currentUserId ?? "", permiso)
-                      : currentUserId !== null
+                    : isAdminOnly
+                      ? currentUserIsAdmin
+                      : permiso
+                        ? tienePermisoGlobal(asignaciones, perfiles, currentUserId ?? "", permiso, currentUserIsAdmin)
+                        : currentUserId !== null
 
                   if (!hasPermiso) return null
 

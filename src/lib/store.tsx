@@ -60,7 +60,7 @@ export type Tarea = {
   lastRunAt?: string | null
 }
 export type Log = { id: string; flowId: string; flowName: string; mode: string; result: string; message: string; date: string }
-export type Usuario = { id: string; nombre: string; email: string }
+export type Usuario = { id: string; nombre: string; email: string; isAdmin: boolean }
 export type Perfil = { id: string; nombre: string; permisos: string[] }
 export type Asignacion = { id: string; usuarioId: string; grupoId: string; perfilId: string }
 export type SystemSetting = { id: string; key: string; value: string }
@@ -86,16 +86,23 @@ export type EmailConfig = {
 }
 type StoreContextType = {
   currentUserId: string | null
-  setCurrentUser: (id: string | null) => void
+  currentUserIsAdmin: boolean
+  setCurrentUser: (id: string | null, isAdmin?: boolean) => void
 }
 
 const StoreContext = createContext<StoreContextType | null>(null)
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [currentUserId, setCurrentUser] = useState<string | null>(null)
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null)
+  const [currentUserIsAdmin, setCurrentUserIsAdmin] = useState(false)
+
+  function setCurrentUser(id: string | null, isAdmin = false) {
+    setCurrentUserId(id)
+    setCurrentUserIsAdmin(Boolean(id) && isAdmin)
+  }
 
   return (
-    <StoreContext.Provider value={{ currentUserId, setCurrentUser }}>
+    <StoreContext.Provider value={{ currentUserId, currentUserIsAdmin, setCurrentUser }}>
       {children}
     </StoreContext.Provider>
   )

@@ -1,23 +1,15 @@
 import { NextResponse } from "next/server"
 import { requireSession } from "@/lib/auth-guard"
-import { assertGlobalPermission } from "@/lib/server-permissions"
+import { assertAdminUser } from "@/lib/server-permissions"
 import { prisma } from "@/lib/prisma"
 
 const EMAIL_KEY = "email"
-
-async function assertPermission(session: { user: { id: string } }, permiso: string) {
-  try {
-    await assertGlobalPermission(session.user.id, permiso)
-  } catch {
-    throw new Error("Forbidden")
-  }
-}
 
 export async function GET() {
   const { session, response } = await requireSession()
   if (response) return response
   try {
-    await assertPermission(session, "admin.settings")
+    await assertAdminUser(session.user.id)
   } catch {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 })
   }
@@ -50,7 +42,7 @@ export async function PUT(req: Request) {
   const { session, response } = await requireSession()
   if (response) return response
   try {
-    await assertPermission(session, "admin.settings")
+    await assertAdminUser(session.user.id)
   } catch {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 })
   }

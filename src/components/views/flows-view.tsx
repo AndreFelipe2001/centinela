@@ -35,14 +35,14 @@ import {
   usePerfiles,
   useUpdateFlow,
 } from "@/hooks/queries"
-import { groupName, gruposConPermiso, puedeCrearFlujo, tienePermisoEnGrupo, tienePermisoGlobal } from "@/lib/permissions"
+import { groupName, gruposConPermiso, puedeCrearFlujo, tienePermisoEnGrupo } from "@/lib/permissions"
 import { DEFAULT_PAGE_SIZE } from "@/lib/pagination"
 import type { Flujo } from "@/lib/store"
 import { useStore } from "@/lib/store"
 
 export function FlowsView() {
   const router = useRouter()
-  const { currentUserId } = useStore()
+  const { currentUserId, currentUserIsAdmin } = useStore()
   const { data: groups = [] } = useGroups()
   const { data: flows = [] } = useFlows()
   const { data: perfiles = [] } = usePerfiles()
@@ -72,8 +72,8 @@ export function FlowsView() {
   const [flowRunProfile, setFlowRunProfile] = useState("balanced")
   const [flowConcurrency, setFlowConcurrency] = useState("1")
 
-  const grupoIdsVer = gruposConPermiso(groups, asignaciones, perfiles, currentUserId ?? "", "flujos.ver").map((group) => group.id)
-  const grupoIdsCrear = gruposConPermiso(groups, asignaciones, perfiles, currentUserId ?? "", "flujos.crear")
+  const grupoIdsVer = gruposConPermiso(groups, asignaciones, perfiles, currentUserId ?? "", "flujos.ver", currentUserIsAdmin).map((group) => group.id)
+  const grupoIdsCrear = gruposConPermiso(groups, asignaciones, perfiles, currentUserId ?? "", "flujos.crear", currentUserIsAdmin)
   const editableGroupIds = new Set(grupoIdsCrear.map((group) => group.id))
 
   const filteredFlows = useMemo(() => {
@@ -96,7 +96,6 @@ export function FlowsView() {
     setEditingFlow(null)
     setFlowName("")
     setFlowGroup(grupoIdsCrear[0]?.id ?? "")
-    setFlowType("ETL")
     setFlowStatus("Activo")
     setFlowDescription("")
     setFlowRunProfile("balanced")
@@ -117,7 +116,7 @@ export function FlowsView() {
 
   const saveFlow = useCallback(async () => {
     if (!flowName.trim() || !flowGroup) return
-    if (!tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", flowGroup, "flujos.crear")) return
+    if (!tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", flowGroup, "flujos.crear", currentUserIsAdmin)) return
 
     try {
       const flow = await createFlow.mutateAsync({
@@ -141,11 +140,11 @@ export function FlowsView() {
         description: error instanceof Error ? error.message : "Intenta nuevamente en unos segundos.",
       })
     }
-  }, [flowName, flowGroup, flowStatus, flowDescription, flowRunProfile, flowConcurrency, currentUserId, asignaciones, perfiles, createFlow, router])
+  }, [flowName, flowGroup, flowStatus, flowDescription, flowRunProfile, flowConcurrency, currentUserId, currentUserIsAdmin, asignaciones, perfiles, createFlow, router])
 
   const saveEditedFlow = useCallback(async () => {
     if (!editingFlow || !flowName.trim() || !flowGroup) return
-    if (!tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", editingFlow.groupId, "flujos.editar")) return
+    if (!tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", editingFlow.groupId, "flujos.editar", currentUserIsAdmin)) return
 
     try {
       await updateFlow.mutateAsync({
@@ -168,10 +167,10 @@ export function FlowsView() {
         description: error instanceof Error ? error.message : "Intenta nuevamente en unos segundos.",
       })
     }
-  }, [editingFlow, flowName, flowGroup, flowStatus, flowDescription, flowRunProfile, flowConcurrency, asignaciones, perfiles, currentUserId, updateFlow])
+  }, [editingFlow, flowName, flowGroup, flowStatus, flowDescription, flowRunProfile, flowConcurrency, asignaciones, perfiles, currentUserId, currentUserIsAdmin, updateFlow])
 
   const duplicateFlow = useCallback(async (flow: Flujo) => {
-    if (!tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", flow.groupId, "flujos.crear")) return
+    if (!tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", flow.groupId, "flujos.duplicar", currentUserIsAdmin)) return
 
     try {
       const duplicated = await createFlow.mutateAsync({
@@ -192,7 +191,7 @@ export function FlowsView() {
         description: error instanceof Error ? error.message : "Intenta nuevamente en unos segundos.",
       })
     }
-  }, [asignaciones, perfiles, currentUserId, createFlow])
+  }, [asignaciones, perfiles, currentUserId, currentUserIsAdmin, createFlow])
 
   const openTaskScheduler = useCallback((flow: Flujo) => {
     setSchedulerFlow(flow)
@@ -211,7 +210,7 @@ export function FlowsView() {
 
   const deleteFlowAction = useCallback(async () => {
     if (!flowToDelete) return
-    if (!tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", flowToDelete.groupId, "flujos.eliminar")) return
+    if (!tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", flowToDelete.groupId, "flujos.eliminar", currentUserIsAdmin)) return
 
     try {
       await deleteFlow.mutateAsync(flowToDelete.id)
@@ -224,7 +223,7 @@ export function FlowsView() {
         description: error instanceof Error ? error.message : "Intenta nuevamente en unos segundos.",
       })
     }
-  }, [flowToDelete, currentUserId, asignaciones, perfiles, deleteFlow])
+  }, [flowToDelete, currentUserId, currentUserIsAdmin, asignaciones, perfiles, deleteFlow])
 
   const handleSearch = useCallback((value: string) => {
     setSearch(value)
@@ -236,7 +235,7 @@ export function FlowsView() {
       <SectionHeader
         title="Flujos"
         description="Automatizaciones organizadas por grupos."
-        action={puedeCrearFlujo(groups, asignaciones, perfiles, currentUserId) && <Button size="sm" onClick={openCreate}>Nuevo flujo</Button>}
+        action={puedeCrearFlujo(groups, asignaciones, perfiles, currentUserId, currentUserIsAdmin) && <Button size="sm" onClick={openCreate}>Nuevo flujo</Button>}
       />
 
       <div className="mb-3 grid grid-cols-[1fr_240px] gap-2.5 max-sm:grid-cols-1">
@@ -297,42 +296,42 @@ export function FlowsView() {
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="min-w-48">
-                  {tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", flow.groupId, "flujos.editar") && (
+                  {tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", flow.groupId, "flujos.configurar", currentUserIsAdmin) && (
                     <DropdownMenuItem asChild>
                       <Link href={`/flows/${flow.id}`}>Configurar JSON</Link>
                     </DropdownMenuItem>
                   )}
-                  {tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", flow.groupId, "flujos.editar") && (
+                  {tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", flow.groupId, "flujos.editar", currentUserIsAdmin) && (
                     <DropdownMenuItem onClick={() => openEdit(flow)}>
                       Editar informacion
                     </DropdownMenuItem>
                   )}
-                  {tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", flow.groupId, "flujos.ejecutar") && (
+                  {tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", flow.groupId, "flujos.ejecutar", currentUserIsAdmin) && (
                     <DropdownMenuItem onClick={() => openRunDialog(flow)}>
                       Ejecutar flujo real
                     </DropdownMenuItem>
                   )}
-                  {tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", flow.groupId, "flujos.ejecutar") && (
+                  {tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", flow.groupId, "flujos.depurar", currentUserIsAdmin) && (
                     <DropdownMenuItem onClick={() => openDebugDialog(flow)}>
                       Depurar flujo
                     </DropdownMenuItem>
                   )}
-                  {tienePermisoGlobal(asignaciones, perfiles, currentUserId ?? "", "ejecuciones.ver") && (
+                  {tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", flow.groupId, "ejecuciones.ver", currentUserIsAdmin) && (
                     <DropdownMenuItem asChild>
                       <Link href={`/flows/${flow.id}/runs`}>Ver runs</Link>
                     </DropdownMenuItem>
                   )}
-                  {tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", flow.groupId, "flujos.crear") && (
+                  {tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", flow.groupId, "flujos.duplicar", currentUserIsAdmin) && (
                     <DropdownMenuItem onClick={() => duplicateFlow(flow)}>
                       Duplicar flujo
                     </DropdownMenuItem>
                   )}
-                  {tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", flow.groupId, "tareas.crear") && (
+                  {tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", flow.groupId, "tareas.crear", currentUserIsAdmin) && (
                     <DropdownMenuItem onClick={() => openTaskScheduler(flow)}>
                       Programar tarea
                     </DropdownMenuItem>
                   )}
-                  {tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", flow.groupId, "flujos.eliminar") && (
+                  {tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", flow.groupId, "flujos.eliminar", currentUserIsAdmin) && (
                     <>
                       <DropdownMenuSeparator />
                       <DropdownMenuItem variant="destructive" onClick={() => setFlowToDelete(flow)}>
@@ -479,9 +478,9 @@ export function FlowsView() {
             setSchedulerFlow(null)
           }
         }}
-        canCreate={schedulerFlow ? tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", schedulerFlow.groupId, "tareas.crear") : false}
-        canEdit={schedulerFlow ? tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", schedulerFlow.groupId, "tareas.editar") : false}
-        canDelete={schedulerFlow ? tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", schedulerFlow.groupId, "tareas.eliminar") : false}
+        canCreate={schedulerFlow ? tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", schedulerFlow.groupId, "tareas.crear", currentUserIsAdmin) : false}
+        canEdit={schedulerFlow ? tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", schedulerFlow.groupId, "tareas.editar", currentUserIsAdmin) : false}
+        canDelete={schedulerFlow ? tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", schedulerFlow.groupId, "tareas.eliminar", currentUserIsAdmin) : false}
       />
 
       <FlowRunDialog

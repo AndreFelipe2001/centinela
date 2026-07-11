@@ -34,6 +34,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           id: user.id,
           email: user.email,
           name: user.name,
+          isAdmin: user.isAdmin,
         }
       },
     }),
@@ -44,6 +45,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.id = user.id
         token.email = user.email
         token.name = user.name
+        token.isAdmin = Boolean(user.isAdmin)
       }
 
       return token
@@ -53,6 +55,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         session.user.id = token.id as string
         session.user.email = token.email as string
         session.user.name = token.name as string
+        session.user.isAdmin = Boolean(token.isAdmin)
       }
       return session
     },

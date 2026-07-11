@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 import { requireSession } from "@/lib/auth-guard"
-import { assertGlobalPermission } from "@/lib/server-permissions"
+import { assertRunPermission } from "@/lib/server-permissions"
 import { getRunArtifactForDownloadService } from "@/services/scraping-service"
 
 type RouteContext = {
@@ -11,13 +11,12 @@ export async function GET(_request: Request, context: RouteContext) {
   const { session, response } = await requireSession()
   if (response) return response
 
+  const { runId, artifactId } = await context.params
   try {
-    await assertGlobalPermission(session.user.id, "ejecuciones.ver")
+    await assertRunPermission(session.user.id, runId, "artifacts.descargar")
   } catch {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 })
   }
-
-  const { runId, artifactId } = await context.params
 
   const payload = await getRunArtifactForDownloadService(runId, artifactId)
   if (!payload) {

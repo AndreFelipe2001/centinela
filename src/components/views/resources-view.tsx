@@ -14,7 +14,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { useAsignaciones, useCreateResource, useDeleteResource, useGroups, usePerfiles, useResourcesPaginated, useUpdateResource } from "@/hooks/queries"
-import { tienePermisoGlobal } from "@/lib/permissions"
+import { tienePermisoEnGrupo } from "@/lib/permissions"
 import { RESOURCE_TYPES, getResourceType } from "@/lib/resource-types"
 import { useStore } from "@/lib/store"
 import { DEFAULT_PAGE_SIZE } from "@/lib/pagination"
@@ -32,7 +32,7 @@ function parseBulkValues(input: string) {
 }
 
 export function ResourcesView() {
-  const { currentUserId } = useStore()
+  const { currentUserId, currentUserIsAdmin } = useStore()
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const [search, setSearch] = useState("")
@@ -67,7 +67,37 @@ export function ResourcesView() {
   const [editingValueText, setEditingValueText] = useState("")
 
   const selectedType = getResourceType(type)
-  const canManage = tienePermisoGlobal(asignaciones, perfiles, currentUserId ?? "", "recursos.editar")
+  const creatableGroups = groups.filter((group) =>
+    tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", group.id, "recursos.crear", currentUserIsAdmin)
+  )
+  const editableGroups = groups.filter((group) =>
+    tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", group.id, "recursos.editar", currentUserIsAdmin)
+  )
+  const canCreate = currentUserIsAdmin || creatableGroups.length > 0
+
+  const canViewResource = useCallback((resource: Resource) => (
+    currentUserIsAdmin || resource.groupIds.some((groupId) =>
+      tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", groupId, "recursos.ver", currentUserIsAdmin)
+    )
+  ), [asignaciones, perfiles, currentUserId, currentUserIsAdmin])
+
+  const canCopyResource = useCallback((resource: Resource) => (
+    currentUserIsAdmin || resource.groupIds.some((groupId) =>
+      tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", groupId, "recursos.copiar_snippet", currentUserIsAdmin)
+    )
+  ), [asignaciones, perfiles, currentUserId, currentUserIsAdmin])
+
+  const canEditResource = useCallback((resource: Resource) => (
+    currentUserIsAdmin || (resource.groupIds.length > 0 && resource.groupIds.every((groupId) =>
+      tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", groupId, "recursos.editar", currentUserIsAdmin)
+    ))
+  ), [asignaciones, perfiles, currentUserId, currentUserIsAdmin])
+
+  const canDeleteResource = useCallback((resource: Resource) => (
+    currentUserIsAdmin || (resource.groupIds.length > 0 && resource.groupIds.every((groupId) =>
+      tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", groupId, "recursos.eliminar", currentUserIsAdmin)
+    ))
+  ), [asignaciones, perfiles, currentUserId, currentUserIsAdmin])
 
   const openCreate = useCallback(() => {
     setEditId(null)
@@ -259,7 +289,7 @@ export function ResourcesView() {
 
   const saveResource = useCallback(() => {
     if (!name.trim()) return
-    if (!canManage) return
+    if (!editId && !canCreate) return
 
     const payload = {
       name: name.trim(),
@@ -278,13 +308,13 @@ export function ResourcesView() {
     }
 
     setModalOpen(false)
-  }, [name, description, type, templateUrl, param, values, selectedGroupIds, editId, canManage, createResource, updateResource])
+  }, [name, description, type, templateUrl, param, values, selectedGroupIds, editId, canCreate, createResource, updateResource])
 
   const deleteResourceAction = useCallback(() => {
-    if (!canManage || !resourceToDelete) return
+    if (!resourceToDelete || !canDeleteResource(resourceToDelete)) return
     deleteResource.mutate(resourceToDelete.id)
     setResourceToDelete(null)
-  }, [canManage, deleteResource, resourceToDelete])
+  }, [canDeleteResource, deleteResource, resourceToDelete])
 
   const handleSearch = useCallback((value: string) => {
     setSearch(value)
@@ -296,7 +326,7 @@ export function ResourcesView() {
       <SectionHeader
         title="Recursos"
         description="Listas de valores reutilizables (correos, plantillas URL, etc.)."
-        action={canManage && <Button size="sm" onClick={openCreate}>Nuevo recurso</Button>}
+        action={canCreate && <Button size="sm" onClick={openCreate}>Nuevo recurso</Button>}
       />
 
       <div className="mb-3">
@@ -353,9 +383,11 @@ export function ResourcesView() {
             header: "Acciones",
             className: "w-1",
             cell: (r: Resource) => {
-              const canCopy = r.type === "template" || r.type === "email"
+              const canCopy = (r.type === "template" || r.type === "email") && canCopyResource(r)
+              const canEdit = canEditResource(r)
+              const canDelete = canDeleteResource(r)
 
-              if (!canCopy && !canManage) {
+              if (!canCopy && !canEdit && !canDelete) {
                 return <span className="text-xs text-muted-foreground">Sin acceso</span>
               }
 
@@ -372,27 +404,31 @@ export function ResourcesView() {
                       <Copy className="size-3.5" />
                     </Button>
                   ) : null}
-                  {canManage ? (
+                  {canEdit || canDelete ? (
                     <>
-                      <Button
-                        variant="outline"
-                        size="icon-xs"
-                        onClick={() => openEdit(r)}
-                        title="Editar recurso"
-                        aria-label="Editar recurso"
-                      >
-                        <Pencil className="size-3.5" />
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="icon-xs"
-                        className="border-destructive/30 text-destructive hover:bg-destructive/10"
-                        onClick={() => setResourceToDelete(r)}
-                        title="Eliminar recurso"
-                        aria-label="Eliminar recurso"
-                      >
-                        <Trash2 className="size-3.5" />
-                      </Button>
+                      {canEdit ? (
+                        <Button
+                          variant="outline"
+                          size="icon-xs"
+                          onClick={() => openEdit(r)}
+                          title="Editar recurso"
+                          aria-label="Editar recurso"
+                        >
+                          <Pencil className="size-3.5" />
+                        </Button>
+                      ) : null}
+                      {canDelete ? (
+                        <Button
+                          variant="outline"
+                          size="icon-xs"
+                          className="border-destructive/30 text-destructive hover:bg-destructive/10"
+                          onClick={() => setResourceToDelete(r)}
+                          title="Eliminar recurso"
+                          aria-label="Eliminar recurso"
+                        >
+                          <Trash2 className="size-3.5" />
+                        </Button>
+                      ) : null}
                     </>
                   ) : null}
                 </div>
@@ -400,7 +436,7 @@ export function ResourcesView() {
             },
           },
         ]}
-        data={resources}
+        data={resources.filter(canViewResource)}
         emptyMessage={isLoading ? "Cargando..." : "No hay recursos registrados."}
         minWidth="720px"
       />
@@ -469,7 +505,7 @@ export function ResourcesView() {
               {groups.length === 0 ? (
                 <p className="p-2 text-sm text-muted-foreground">No hay grupos disponibles</p>
               ) : (
-                groups.map((g) => {
+                (editId ? editableGroups : creatableGroups).map((g) => {
                   const checked = selectedGroupIds.includes(g.id)
                   return (
                     <label

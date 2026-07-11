@@ -13,7 +13,7 @@ import { ALL_PERMISOS, useStore } from "@/lib/store"
 import type { Perfil } from "@/lib/store"
 
 export function PerfilesView() {
-  const { currentUserId } = useStore()
+  const { currentUserId, currentUserIsAdmin } = useStore()
   const { data: perfiles = [] } = usePerfiles()
   const { data: asignaciones = [] } = useAsignaciones()
   const createPerfil = useCreatePerfil()
@@ -25,12 +25,12 @@ export function PerfilesView() {
   const [nombre, setNombre] = useState("")
   const [selectedPermisos, setSelectedPermisos] = useState<string[]>([])
 
-  const canManage = tienePermisoGlobal(asignaciones, perfiles, currentUserId ?? "", "sistema.perfiles")
+  const canManage = currentUserIsAdmin
 
   const openCreate = useCallback(() => {
     setEditId(null)
     setNombre("")
-    setSelectedPermisos(["grupos.ver", "flujos.ver", "ejecuciones.ver"])
+    setSelectedPermisos(["grupos.ver_detalle", "flujos.ver", "ejecuciones.ver"])
     setModalOpen(true)
   }, [])
 
@@ -81,7 +81,13 @@ export function PerfilesView() {
     flujos: "Flujos",
     tareas: "Tareas",
     ejecuciones: "Ejecuciones",
-    sistema: "Sistema",
+    logs: "Logs",
+    recursos: "Recursos",
+    artifacts: "Artifacts",
+    usuarios: "Usuarios",
+    perfiles: "Perfiles",
+    asignaciones: "Asignaciones",
+    configuracion: "Configuracion",
   }
 
   return (<>

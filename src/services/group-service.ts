@@ -7,7 +7,9 @@ export type GroupPayload = {
   description?: string
 }
 
-export async function listGroupsService(params?: { page?: number; pageSize?: number; search?: string }) {
+export async function listGroupsService(params?: { page?: number; pageSize?: number; search?: string; groupIds?: string[] }) {
+  const groupIds = params?.groupIds?.filter(Boolean)
+
   if (!params) {
     return prisma.grupo.findMany({ orderBy: { name: "asc" } })
   }
@@ -17,6 +19,11 @@ export async function listGroupsService(params?: { page?: number; pageSize?: num
   const search = params.search || ""
 
   const where: Record<string, unknown> = {}
+  if (groupIds && groupIds.length > 0) {
+    where.id = { in: groupIds }
+  } else if (params.groupIds) {
+    return { data: [], total: 0, page, pageSize, totalPages: 0 }
+  }
   if (search) {
     where.OR = [
       { name: { contains: search, mode: "insensitive" } },

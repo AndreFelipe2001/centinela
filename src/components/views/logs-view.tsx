@@ -8,25 +8,22 @@ import { PaginationBar } from "@/components/pagination-bar"
 import { SearchInput } from "@/components/search-input"
 import { SectionHeader } from "@/components/section-header"
 import { Button } from "@/components/ui/button"
-import { useAsignaciones, useClearLogs, useLogsPaginated, usePerfiles } from "@/hooks/queries"
-import { tienePermisoGlobal } from "@/lib/permissions"
+import { useClearLogs, useLogsPaginated } from "@/hooks/queries"
 import { DEFAULT_PAGE_SIZE } from "@/lib/pagination"
 import type { Log } from "@/lib/store"
 import { useStore } from "@/lib/store"
 
 export function LogsView() {
-  const { currentUserId } = useStore()
+  const { currentUserIsAdmin } = useStore()
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const [search, setSearch] = useState("")
-  const { data: paginated, isLoading } = useLogsPaginated(page, pageSize, search)
-  const { data: asignaciones = [] } = useAsignaciones()
-  const { data: perfiles = [] } = usePerfiles()
+  const { data: paginated, isLoading } = useLogsPaginated(page, pageSize, search, { enabled: currentUserIsAdmin })
   const clearLogs = useClearLogs()
   const [confirmOpen, setConfirmOpen] = useState(false)
 
-  const canView = tienePermisoGlobal(asignaciones, perfiles, currentUserId ?? "", "ejecuciones.ver")
-  const canClear = tienePermisoGlobal(asignaciones, perfiles, currentUserId ?? "", "ejecuciones.limpiar")
+  const canView = currentUserIsAdmin
+  const canClear = currentUserIsAdmin
 
   const logs = paginated?.data ?? []
   const total = paginated?.total ?? 0

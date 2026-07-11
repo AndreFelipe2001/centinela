@@ -1,16 +1,8 @@
 import { NextResponse } from "next/server"
 import bcrypt from "bcryptjs"
 import { requireSession } from "@/lib/auth-guard"
-import { assertGlobalPermission } from "@/lib/server-permissions"
+import { assertAdminUser } from "@/lib/server-permissions"
 import { prisma } from "@/lib/prisma"
-
-async function assertPermission(session: { user: { id: string } }, permiso: string) {
-  try {
-    await assertGlobalPermission(session.user.id, permiso)
-  } catch {
-    throw new Error("Forbidden")
-  }
-}
 
 type AssignmentInput = {
   grupoId: string
@@ -55,14 +47,14 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   const { session, response } = await requireSession()
   if (response) return response
   try {
-    await assertPermission(session, "sistema.usuarios")
+    await assertAdminUser(session.user.id)
   } catch {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 })
   }
 
   try {
     const { id } = await params
-    const { nombre, email, password, asignaciones } = await req.json()
+    const { nombre, email, password, asignaciones, isAdmin } = await req.json()
     const normalizedAssignments = normalizeAssignments(asignaciones)
 
     const usuario = await prisma.$transaction(async (tx) => {
@@ -71,9 +63,10 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
         data: {
           name: nombre,
           email,
+          isAdmin: Boolean(isAdmin),
           ...(password ? { password: await bcrypt.hash(password, 10) } : {}),
         },
-        select: { id: true, name: true, email: true },
+        select: { id: true, name: true, email: true, isAdmin: true },
       })
 
       await tx.asignacion.deleteMany({
@@ -93,7 +86,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       return updatedUser
     })
 
-    return NextResponse.json({ id: usuario.id, nombre: usuario.name, email: usuario.email })
+    return NextResponse.json({ id: usuario.id, nombre: usuario.name, email: usuario.email, isAdmin: usuario.isAdmin })
   } catch (error) {
     return NextResponse.json(
       {
@@ -108,7 +101,7 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
   const { session, response } = await requireSession()
   if (response) return response
   try {
-    await assertPermission(session, "sistema.usuarios")
+    await assertAdminUser(session.user.id)
   } catch {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 })
   }

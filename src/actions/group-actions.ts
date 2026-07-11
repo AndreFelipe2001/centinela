@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 import { requireActionUser } from "@/lib/action-auth"
-import { assertGlobalPermission, assertGroupPermission } from "@/lib/server-permissions"
+import { assertAdminUser, getAssignedGroupIds } from "@/lib/server-permissions"
 import {
   createGroupForUserService,
   deleteGroupService,
@@ -24,18 +24,23 @@ function isUniqueConstraintError(err: unknown): boolean {
 }
 
 export async function listGroupsAction(params?: { page?: number; pageSize?: number; search?: string }) {
-  await requireActionUser()
-  return listGroupsService(params)
+  const user = await requireActionUser()
+  if (user.isAdmin) {
+    return listGroupsService(params)
+  }
+
+  const groupIds = await getAssignedGroupIds(user.id)
+  return listGroupsService({ ...params, groupIds })
 }
 
 export async function createGroupAction(data: GroupPayload) {
-  const userId = await requireActionUser()
-  await assertGlobalPermission(userId, "sistema.asignaciones")
+  const user = await requireActionUser()
+  await assertAdminUser(user.id)
   assertValidGroupPayload(data)
 
   let group
   try {
-    group = await createGroupForUserService(userId, data)
+    group = await createGroupForUserService(user.id, data)
   } catch (err) {
     if (isUniqueConstraintError(err)) {
       throw new Error("Ya existe un grupo con ese nombre")
@@ -48,8 +53,8 @@ export async function createGroupAction(data: GroupPayload) {
 }
 
 export async function updateGroupAction(id: string, data: GroupPayload) {
-  const userId = await requireActionUser()
-  await assertGroupPermission(userId, id, "grupos.editar")
+  const user = await requireActionUser()
+  await assertAdminUser(user.id)
   assertValidGroupPayload(data)
 
   let group
@@ -67,8 +72,8 @@ export async function updateGroupAction(id: string, data: GroupPayload) {
 }
 
 export async function deleteGroupAction(id: string) {
-  const userId = await requireActionUser()
-  await assertGroupPermission(userId, id, "grupos.editar")
+  const user = await requireActionUser()
+  await assertAdminUser(user.id)
 
   await deleteGroupService(id)
   revalidatePath("/")

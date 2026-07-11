@@ -19,6 +19,42 @@ configure_prisma_engines() {
   fi
 }
 
+start_virtual_display() {
+  if [ "${ENABLE_XVFB:-0}" != "1" ]; then
+    return
+  fi
+
+  export DISPLAY="${DISPLAY:-:99}"
+
+  echo "==> Starting virtual display on ${DISPLAY}..."
+  Xvfb "$DISPLAY" -screen 0 "${XVFB_WHD:-1600x900x24}" -ac +extension RANDR >/tmp/xvfb.log 2>&1 &
+
+  sleep 1
+
+  echo "==> Starting window manager..."
+  fluxbox >/tmp/fluxbox.log 2>&1 &
+
+  if [ "${ENABLE_VNC:-0}" = "1" ]; then
+    echo "==> Exposing VNC on port ${VNC_PORT:-5900}..."
+    x11vnc \
+      -display "$DISPLAY" \
+      -forever \
+      -shared \
+      -rfbport "${VNC_PORT:-5900}" \
+      -nopw \
+      >/tmp/x11vnc.log 2>&1 &
+  fi
+
+  if [ "${ENABLE_NOVNC:-0}" = "1" ]; then
+    echo "==> Exposing noVNC on port ${NOVNC_PORT:-6080}..."
+    websockify \
+      --web=/usr/share/novnc/ \
+      "${NOVNC_PORT:-6080}" \
+      "127.0.0.1:${VNC_PORT:-5900}" \
+      >/tmp/novnc.log 2>&1 &
+  fi
+}
+
 wait_for_database() {
   echo "==> Waiting for database..."
   node -e '
@@ -72,6 +108,7 @@ case "$mode" in
   web)
     wait_for_database
     configure_prisma_engines
+    start_virtual_display
     exec node server.js
     ;;
   scraping-worker)

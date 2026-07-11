@@ -23,7 +23,7 @@ import type { Grupo } from "@/lib/store"
 import { useStore } from "@/lib/store"
 
 export function GroupsView() {
-  const { currentUserId } = useStore()
+  const { currentUserId, currentUserIsAdmin } = useStore()
   const { data: groups = [] } = useGroups()
   const { data: flows = [] } = useFlows()
   const { data: asignaciones = [] } = useAsignaciones()
@@ -37,7 +37,7 @@ export function GroupsView() {
   const [name, setName] = useState("")
   const [description, setDescription] = useState("")
 
-  const grupoIds = gruposConPermiso(groups, asignaciones, perfiles, currentUserId ?? "", "grupos.ver").map((g) => g.id)
+  const grupoIds = gruposConPermiso(groups, asignaciones, perfiles, currentUserId ?? "", "grupos.ver_detalle", currentUserIsAdmin).map((g) => g.id)
 
   const openCreate = useCallback(() => {
     setEditingGroup(null)
@@ -100,14 +100,14 @@ export function GroupsView() {
     }
   }, [deleteGroup, groupToDelete])
 
-  const rows = groups.filter((group) => grupoIds.includes(group.id))
+  const rows = currentUserIsAdmin ? groups : groups.filter((group) => grupoIds.includes(group.id))
 
   return (<>
 
       <SectionHeader
         title="Grupos"
         description="Compartimentos que agrupan flujos por area, sistema o proceso."
-        action={puedeCrearGrupo(asignaciones, perfiles, currentUserId) && <Button size="sm" onClick={openCreate}>Nuevo grupo</Button>}
+        action={puedeCrearGrupo(asignaciones, perfiles, currentUserId, currentUserIsAdmin) && <Button size="sm" onClick={openCreate}>Nuevo grupo</Button>}
       />
 
       <DataTable
@@ -157,7 +157,7 @@ export function GroupsView() {
             className: "w-1",
             cell: (group: Grupo) => (
               <div className="flex gap-2">
-                {puedeEditarGrupo(asignaciones, perfiles, currentUserId, group.id) && (
+                {puedeEditarGrupo(asignaciones, perfiles, currentUserId, group.id, currentUserIsAdmin) && (
                   <>
                     <Button variant="outline" size="xs" onClick={() => openEdit(group)}>Editar</Button>
                     <Button

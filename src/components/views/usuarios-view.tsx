@@ -19,7 +19,6 @@ import {
   useUpdateUsuario,
   useUsuarios,
 } from "@/hooks/queries"
-import { tienePermisoGlobal } from "@/lib/permissions"
 import type { Usuario } from "@/lib/store"
 import { useStore } from "@/lib/store"
 
@@ -28,8 +27,8 @@ function createTempAssignmentId() {
 }
 
 export function UsuariosView() {
-  const { currentUserId } = useStore()
-  const { data: usuarios = [] } = useUsuarios()
+  const { currentUserIsAdmin } = useStore()
+  const { data: usuarios = [] } = useUsuarios({ enabled: currentUserIsAdmin })
   const { data: groups = [] } = useGroups()
   const { data: perfiles = [] } = usePerfiles()
   const { data: asignaciones = [] } = useAsignaciones()
@@ -41,16 +40,18 @@ export function UsuariosView() {
   const [nombre, setNombre] = useState("")
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
+  const [isAdmin, setIsAdmin] = useState(false)
   const [userToDelete, setUserToDelete] = useState<Usuario | null>(null)
   const [asigState, setAsigState] = useState<{ tempId: string; grupoId: string; perfilId: string }[]>([])
 
-  const canManage = tienePermisoGlobal(asignaciones, perfiles, currentUserId ?? "", "sistema.usuarios")
+  const canManage = currentUserIsAdmin
 
   const openCreate = useCallback(() => {
     setEditId(null)
     setNombre("")
     setEmail("")
     setPassword("")
+    setIsAdmin(false)
     setAsigState([])
     setModalOpen(true)
   }, [])
@@ -60,6 +61,7 @@ export function UsuariosView() {
     setNombre(user.nombre)
     setEmail(user.email)
     setPassword("")
+    setIsAdmin(user.isAdmin)
 
     const userAssignments = asignaciones
       .filter((assignment) => assignment.usuarioId === user.id)
@@ -96,6 +98,7 @@ export function UsuariosView() {
     const payload = {
       nombre: nombre.trim(),
       email: email.trim(),
+      isAdmin,
       ...(password.trim() ? { password: password.trim() } : {}),
       asignaciones: asigState.map((assignment) => ({
         grupoId: assignment.grupoId,
@@ -128,7 +131,7 @@ export function UsuariosView() {
         description: error instanceof Error ? error.message : "Intenta nuevamente en unos segundos.",
       })
     }
-  }, [nombre, email, password, editId, asigState, canManage, updateUsuario, createUsuario])
+  }, [nombre, email, password, editId, asigState, canManage, isAdmin, updateUsuario, createUsuario])
 
   const deleteUsuarioAction = useCallback(() => {
     if (!canManage || !userToDelete) return
@@ -201,6 +204,7 @@ export function UsuariosView() {
               <div>
                 <span className="block font-extrabold text-foreground">{user.nombre}</span>
                 <span className="block text-xs text-muted-foreground">{user.email}</span>
+                {user.isAdmin ? <span className="mt-1 inline-flex rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">Admin global</span> : null}
               </div>
             ),
           },
@@ -263,12 +267,31 @@ export function UsuariosView() {
                 placeholder={editId ? "Dejar en blanco para conservarla" : "Minimo 6 caracteres"}
               />
             </label>
+            <label className="col-span-2 flex items-start gap-3 rounded-xl border border-border bg-muted/30 px-3 py-3 max-sm:col-span-1">
+              <input
+                type="checkbox"
+                checked={isAdmin}
+                onChange={(event) => setIsAdmin(event.target.checked)}
+                className="mt-1 size-4 accent-primary"
+              />
+              <div className="grid gap-1">
+                <span className="font-bold text-foreground">Administrador global</span>
+                <span className="text-xs font-normal text-muted-foreground">
+                  Tendrá acceso total al sistema sin depender de perfiles ni asignaciones por grupo.
+                </span>
+              </div>
+            </label>
           </div>
 
           <hr className="border-border" />
 
           <div>
             <h4 className="mb-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">Asignaciones a grupos</h4>
+            {isAdmin ? (
+              <div className="mb-3 rounded-xl border border-dashed border-border bg-muted px-4 py-3 text-sm text-muted-foreground">
+                Este usuario es administrador global. Las asignaciones siguen siendo opcionales y no controlan su acceso.
+              </div>
+            ) : null}
             {asigState.length === 0 ? (
               <div className="rounded-xl border border-dashed border-border bg-muted px-4 py-3 text-center text-sm text-muted-foreground">
                 Sin asignaciones

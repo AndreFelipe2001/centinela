@@ -24,6 +24,12 @@ type PersistedExportMeta = {
   highlightUpdatedCells: boolean
 }
 
+type EmailAttachmentOverride = {
+  filename: string
+  content: Buffer
+  contentType: string
+}
+
 function stableStringify(value: unknown): string {
   if (value === null || value === undefined) return "null"
   if (typeof value !== "object") return JSON.stringify(value)
@@ -77,6 +83,65 @@ function toPersistedMeta(output: ExportedOutputFile): PersistedExportMeta {
   }
 }
 
+async function getLatestDatasetVersion(flowId: string, dataVariable: string, format: string) {
+  return prisma.flowExportDataset.findUnique({
+    where: {
+      flowId_dataVariable_format: {
+        flowId,
+        dataVariable,
+        format,
+      },
+    },
+    include: {
+      versions: {
+        orderBy: { versionNumber: "desc" },
+        take: 1,
+        include: {
+          rows: true,
+        },
+      },
+    },
+  })
+}
+
+function buildRowsToPersist(options: {
+  rows: JsonRecord[]
+  compareBy: string[]
+  previousRows: Array<{ rowKey: string; data: Prisma.JsonValue }>
+  dataVariable: string
+}) {
+  const columns = new Set(options.rows.flatMap((row) => Object.keys(row)))
+  for (const field of options.compareBy) {
+    if (!columns.has(field) && options.rows.length > 0) {
+      throw new Error(`La columna "${field}" no existe en el export "${options.dataVariable}".`)
+    }
+  }
+
+  const previousRowsMap = new Map(options.previousRows.map((row) => [row.rowKey, row]))
+  const seenKeys = new Set<string>()
+
+  return options.rows.map((row) => {
+    const rowKey = buildRowKey(row, options.compareBy)
+    if (seenKeys.has(rowKey)) {
+      throw new Error(`El export "${options.dataVariable}" contiene claves duplicadas para compareBy.`)
+    }
+
+    seenKeys.add(rowKey)
+    const previousRow = previousRowsMap.get(rowKey)
+    if (!previousRow) {
+      return { data: row, status: "new" as const, changedFields: [] }
+    }
+
+    const previousData = previousRow.data as JsonRecord
+    const changedFields = collectChangedFields(previousData, row, options.compareBy)
+    return {
+      data: row,
+      status: changedFields.length === 0 ? ("unchanged" as const) : ("updated" as const),
+      changedFields,
+    }
+  })
+}
+
 export async function persistExportOutputsForRun(options: {
   flow: Flow
   runId: string
@@ -101,13 +166,6 @@ export async function persistExportOutputsForRun(options: {
 
     if (compareBy.length === 0) {
       throw new Error(`El export "${output.dataVariable}" debe definir "compareBy" cuando persist.enabled es true.`)
-    }
-
-    const columns = new Set(rows.flatMap((row) => Object.keys(row)))
-    for (const field of compareBy) {
-      if (!columns.has(field) && rows.length > 0) {
-        throw new Error(`La columna "${field}" no existe en el export "${output.dataVariable}".`)
-      }
     }
 
     const dataset = await prisma.flowExportDataset.upsert({
@@ -137,30 +195,11 @@ export async function persistExportOutputsForRun(options: {
     })
 
     const previousVersion = dataset.versions[0]
-    const previousRowsMap = new Map(
-      (previousVersion?.rows ?? []).map((row) => [row.rowKey, row])
-    )
-
-    const seenKeys = new Set<string>()
-    const rowsToPersist: PersistedExportRow[] = rows.map((row) => {
-      const rowKey = buildRowKey(row, compareBy)
-      if (seenKeys.has(rowKey)) {
-        throw new Error(`El export "${output.dataVariable}" contiene claves duplicadas para compareBy.`)
-      }
-      seenKeys.add(rowKey)
-
-      const previousRow = previousRowsMap.get(rowKey)
-      if (!previousRow) {
-        return { data: row, status: "new", changedFields: [] }
-      }
-
-      const previousData = previousRow.data as JsonRecord
-      const changedFields = collectChangedFields(previousData, row, compareBy)
-      return {
-        data: row,
-        status: changedFields.length === 0 ? "unchanged" : "updated",
-        changedFields,
-      }
+    const rowsToPersist: PersistedExportRow[] = buildRowsToPersist({
+      rows,
+      compareBy,
+      previousRows: previousVersion?.rows ?? [],
+      dataVariable: output.dataVariable,
     })
 
     const nextVersionNumber = dataset.latestVersionNumber + 1
@@ -211,6 +250,81 @@ export async function persistExportOutputsForRun(options: {
   }
 
   return metadataByPath
+}
+
+export async function buildEmailAttachmentOverrides(options: {
+  flow: Flow
+  exportedOutputs: ExportedOutputFile[]
+  attachmentPaths: string[]
+}) {
+  const overrides = new Map<string, EmailAttachmentOverride>()
+  const requestedPaths = new Set(options.attachmentPaths.map((filePath) => resolve(filePath)))
+
+  for (const output of options.exportedOutputs) {
+    const outputPath = resolve(output.path)
+    if (!requestedPaths.has(outputPath)) {
+      continue
+    }
+
+    const needsRebuild =
+      output.options.download.source === "database" ||
+      (output.options.diff.enabled && output.format === "xlsx")
+
+    if (!needsRebuild) {
+      continue
+    }
+
+    const rows = normalizeRows(output.data)
+
+    if (output.format === "json") {
+      overrides.set(outputPath, {
+        filename: output.filename,
+        content: Buffer.from(JSON.stringify(rows, null, 2), "utf8"),
+        contentType: "application/json",
+      })
+      continue
+    }
+
+    if (output.format !== "xlsx") {
+      continue
+    }
+
+    let workbookRows: PersistedExportRow[] = rows.map((row) => ({
+      data: row,
+      status: undefined,
+      changedFields: [],
+    }))
+
+    if (output.options.persist.enabled) {
+      const compareBy = output.options.persist.compareBy
+      if (compareBy.length === 0) {
+        throw new Error(`El export "${output.dataVariable}" debe definir "compareBy" cuando persist.enabled es true.`)
+      }
+
+      const dataset = await getLatestDatasetVersion(options.flow.id, output.dataVariable, output.format)
+      workbookRows = buildRowsToPersist({
+        rows,
+        compareBy,
+        previousRows: dataset?.versions[0]?.rows ?? [],
+        dataVariable: output.dataVariable,
+      })
+    }
+
+    const buffer = await buildExportWorkbookBuffer({
+      rows: workbookRows,
+      includeDiffStatus: output.options.diff.enabled,
+      statusColumn: output.options.diff.statusColumn,
+      highlightUpdatedCells: output.options.diff.highlightUpdatedCells,
+    })
+
+    overrides.set(outputPath, {
+      filename: output.filename,
+      content: Buffer.from(buffer),
+      contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    })
+  }
+
+  return overrides
 }
 
 export async function rebuildExportWorkbooksWithDiff(

@@ -1,16 +1,8 @@
 import { NextResponse } from "next/server"
 import bcrypt from "bcryptjs"
 import { requireSession } from "@/lib/auth-guard"
-import { assertGlobalPermission } from "@/lib/server-permissions"
+import { assertAdminUser } from "@/lib/server-permissions"
 import { prisma } from "@/lib/prisma"
-
-async function assertPermission(session: { user: { id: string } }, permiso: string) {
-  try {
-    await assertGlobalPermission(session.user.id, permiso)
-  } catch {
-    throw new Error("Forbidden")
-  }
-}
 
 type AssignmentInput = {
   grupoId: string
@@ -55,7 +47,7 @@ export async function GET(req: Request) {
   const { session, response } = await requireSession()
   if (response) return response
   try {
-    await assertPermission(session, "sistema.usuarios")
+    await assertAdminUser(session.user.id)
   } catch {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 })
   }
@@ -79,16 +71,17 @@ export async function GET(req: Request) {
       skip: (page - 1) * pageSize,
       take: pageSize,
       orderBy: { name: "asc" },
-      select: { id: true, name: true, email: true },
+      select: { id: true, name: true, email: true, isAdmin: true },
     }),
     prisma.user.count({ where }),
   ])
 
   return NextResponse.json({
-    data: usuarios.map((usuario: { id: string; name: string; email: string }) => ({
+    data: usuarios.map((usuario: { id: string; name: string; email: string; isAdmin: boolean }) => ({
       id: usuario.id,
       nombre: usuario.name,
       email: usuario.email,
+      isAdmin: usuario.isAdmin,
     })),
     total,
     page,
@@ -101,13 +94,13 @@ export async function POST(req: Request) {
   const { session, response } = await requireSession()
   if (response) return response
   try {
-    await assertPermission(session, "sistema.usuarios")
+    await assertAdminUser(session.user.id)
   } catch {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 })
   }
 
   try {
-    const { nombre, email, password, asignaciones } = await req.json()
+    const { nombre, email, password, asignaciones, isAdmin } = await req.json()
     const normalizedAssignments = normalizeAssignments(asignaciones)
 
     const usuario = await prisma.$transaction(async (tx) => {
@@ -116,8 +109,9 @@ export async function POST(req: Request) {
           name: nombre,
           email,
           password: await bcrypt.hash(password, 10),
+          isAdmin: Boolean(isAdmin),
         },
-        select: { id: true, name: true, email: true },
+        select: { id: true, name: true, email: true, isAdmin: true },
       })
 
       if (normalizedAssignments.length > 0) {
@@ -133,7 +127,7 @@ export async function POST(req: Request) {
       return createdUser
     })
 
-    return NextResponse.json({ id: usuario.id, nombre: usuario.name, email: usuario.email }, { status: 201 })
+    return NextResponse.json({ id: usuario.id, nombre: usuario.name, email: usuario.email, isAdmin: usuario.isAdmin }, { status: 201 })
   } catch (error) {
     return NextResponse.json(
       {

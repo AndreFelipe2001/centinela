@@ -1,26 +1,18 @@
 import { NextResponse } from "next/server"
 import { requireSession } from "@/lib/auth-guard"
-import { assertGlobalPermission } from "@/lib/server-permissions"
+import { assertResourcePermission } from "@/lib/server-permissions"
 import { prisma } from "@/lib/prisma"
-
-async function assertPermission(session: { user: { id: string } }, permiso: string) {
-  try {
-    await assertGlobalPermission(session.user.id, permiso)
-  } catch {
-    throw new Error("Forbidden")
-  }
-}
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { session, response } = await requireSession()
   if (response) return response
+
+  const { id } = await params
   try {
-    await assertPermission(session, "recursos.ver")
+    await assertResourcePermission(session.user.id, id, "recursos.ver", { mode: "any" })
   } catch {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 })
   }
-
-  const { id } = await params
 
   const resource = await prisma.resource.findUnique({
     where: { id },
@@ -36,14 +28,21 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { session, response } = await requireSession()
   if (response) return response
-  try {
-    await assertPermission(session, "recursos.editar")
-  } catch {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
-  }
 
   const { id } = await params
   const body = await req.json()
+  const nextGroupIds = Array.isArray(body.groupIds)
+    ? body.groupIds.filter((groupId: unknown): groupId is string => typeof groupId === "string" && groupId.trim().length > 0)
+    : undefined
+
+  try {
+    await assertResourcePermission(session.user.id, id, "recursos.editar", {
+      mode: "all",
+      nextGroupIds,
+    })
+  } catch {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 })
+  }
 
   const data: Record<string, unknown> = {}
 
@@ -63,8 +62,8 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     where: { id },
     data: {
       ...data,
-      groups: body.groupIds !== undefined
-        ? { set: body.groupIds.map((gid: string) => ({ id: gid })) }
+      groups: nextGroupIds !== undefined
+        ? { set: nextGroupIds.map((gid: string) => ({ id: gid })) }
         : undefined,
     },
     include: { groups: { select: { id: true } } },
@@ -76,13 +75,13 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
 export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { session, response } = await requireSession()
   if (response) return response
+
+  const { id } = await params
   try {
-    await assertPermission(session, "recursos.editar")
+    await assertResourcePermission(session.user.id, id, "recursos.eliminar", { mode: "all" })
   } catch {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 })
   }
-
-  const { id } = await params
 
   await prisma.resource.delete({ where: { id } })
   return NextResponse.json({ success: true })

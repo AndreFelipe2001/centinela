@@ -5,6 +5,7 @@ import { z } from "zod"
 import type { Flow, Resource } from "@prisma/client"
 import type { ExecutionContext, WorkflowEmailMessage } from "@centinela/scraping-engine/src/workflow-engine"
 import { prisma } from "@/lib/prisma"
+import { buildEmailAttachmentOverrides } from "@/services/flow-export-service"
 
 const EMAIL_SETTING_KEY = "email"
 const DEFAULT_SCRAPING_OUTPUT_ROOT = process.env.SCRAPING_OUTPUT_ROOT?.trim() || "artifacts"
@@ -38,7 +39,12 @@ type ResolvedEmailDelivery = {
   subject: string
   text?: string
   html?: string
-  attachments: { filename: string; path: string }[]
+  attachments: Array<{
+    filename: string
+    path?: string
+    content?: Buffer
+    contentType?: string
+  }>
 }
 
 function isWithinArtifactsRoot(filePath: string) {
@@ -197,13 +203,29 @@ function resolveAttachmentPath(context: ExecutionContext, filePath: string) {
   return absolutePath
 }
 
-function resolveAttachments(context: ExecutionContext, message: WorkflowEmailMessage) {
+async function resolveAttachments(flow: Flow, context: ExecutionContext, message: WorkflowEmailMessage) {
   const paths = [...new Set(message.resolved.attachmentPaths.map((filePath) => resolveAttachmentPath(context, filePath)))]
+  const attachmentOverrides = await buildEmailAttachmentOverrides({
+    flow,
+    exportedOutputs: context.outputs.exports,
+    attachmentPaths: paths,
+  })
 
-  return paths.map((filePath) => ({
-    filename: basename(filePath),
-    path: filePath,
-  }))
+  return paths.map((filePath) => {
+    const override = attachmentOverrides.get(resolve(filePath))
+    if (override) {
+      return {
+        filename: override.filename,
+        content: override.content,
+        contentType: override.contentType,
+      }
+    }
+
+    return {
+      filename: basename(filePath),
+      path: filePath,
+    }
+  })
 }
 
 export async function sendWorkflowEmail(options: {
@@ -216,7 +238,7 @@ export async function sendWorkflowEmail(options: {
     resolveRecipients(options.flow, options.message),
   ])
 
-  const attachments = resolveAttachments(options.context, options.message)
+  const attachments = await resolveAttachments(options.flow, options.context, options.message)
   const delivery: ResolvedEmailDelivery = {
     to: recipients.to,
     cc: recipients.cc,

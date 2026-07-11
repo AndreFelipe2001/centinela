@@ -380,20 +380,22 @@ export function useBulkDeleteRuns() {
 
 export const logKeys = { all: ["logs"] as const }
 
-export function useLogs() {
+export function useLogs(options?: QueryHookOptions) {
   return useQuery<Log[]>({
     queryKey: logKeys.all,
     queryFn: async () => {
       const res = await api<PaginatedResponse<Log>>(`/api/logs?${buildQueryString({ page: 1, pageSize: ALL_PAGE_SIZE })}`)
       return res.data
     },
+    enabled: options?.enabled ?? true,
   })
 }
 
-export function useLogsPaginated(page: number, pageSize: number, search: string) {
+export function useLogsPaginated(page: number, pageSize: number, search: string, options?: QueryHookOptions) {
   return useQuery<PaginatedResponse<Log>>({
     queryKey: [...logKeys.all, "paginated", { page, pageSize, search }],
     queryFn: () => api(`/api/logs?${buildQueryString({ page, pageSize, search })}`),
+    enabled: options?.enabled ?? true,
   })
 }
 
@@ -416,20 +418,22 @@ export function useClearLogs() {
 // --- Usuarios ---
 export const usuarioKeys = { all: ["usuarios"] as const }
 
-export function useUsuarios() {
+export function useUsuarios(options?: QueryHookOptions) {
   return useQuery<Usuario[]>({
     queryKey: usuarioKeys.all,
     queryFn: async () => {
       const res = await api<PaginatedResponse<Usuario>>(`/api/usuarios?${buildQueryString({ page: 1, pageSize: ALL_PAGE_SIZE })}`)
       return res.data
     },
+    enabled: options?.enabled ?? true,
   })
 }
 
-export function useUsuariosPaginated(page: number, pageSize: number, search: string) {
+export function useUsuariosPaginated(page: number, pageSize: number, search: string, options?: QueryHookOptions) {
   return useQuery<PaginatedResponse<Usuario>>({
     queryKey: [...usuarioKeys.all, "paginated", { page, pageSize, search }],
     queryFn: () => api(`/api/usuarios?${buildQueryString({ page, pageSize, search })}`),
+    enabled: options?.enabled ?? true,
   })
 }
 
@@ -440,6 +444,7 @@ export function useCreateUsuario() {
       nombre: string
       email: string
       password: string
+      isAdmin?: boolean
       asignaciones?: { grupoId: string; perfilId: string }[]
     }) =>
       api<Usuario>("/api/usuarios", { method: "POST", body: JSON.stringify(data) }),
@@ -460,6 +465,7 @@ export function useUpdateUsuario() {
       nombre: string
       email: string
       password?: string
+      isAdmin?: boolean
       asignaciones?: { grupoId: string; perfilId: string }[]
     }) =>
       api<Usuario>(`/api/usuarios/${id}`, { method: "PUT", body: JSON.stringify(data) }),

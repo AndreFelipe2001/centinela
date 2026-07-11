@@ -65,12 +65,14 @@ export async function initializeSystem(client: PrismaLike = prisma) {
         name: admin.name,
         email: admin.email,
         password: passwordHash,
+        isAdmin: true,
       },
       create: {
         id: DEFAULT_IDS.adminUser,
         name: admin.name,
         email: admin.email,
         password: passwordHash,
+        isAdmin: true,
       },
     })
 

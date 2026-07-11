@@ -169,7 +169,7 @@ function formatVersionDate(value: string) {
 }
 
 export function FlowConfigView({ flowId }: { flowId: string }) {
-  const { currentUserId } = useStore()
+  const { currentUserId, currentUserIsAdmin } = useStore()
   const { data: flow, isPending, error } = useFlow(flowId)
   const { data: flowVersions = [] } = useFlowVersions(flowId)
   const { data: groups = [] } = useGroups()
@@ -275,8 +275,10 @@ export function FlowConfigView({ flowId }: { flowId: string }) {
     )
   }
 
-  const canEdit = tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", flow.groupId, "flujos.editar")
-  const canRun = tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", flow.groupId, "flujos.ejecutar")
+  const canEdit = tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", flow.groupId, "flujos.configurar", currentUserIsAdmin)
+  const canRun = tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", flow.groupId, "flujos.ejecutar", currentUserIsAdmin)
+  const canDebug = tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", flow.groupId, "flujos.depurar", currentUserIsAdmin)
+  const canViewRuns = tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", flow.groupId, "ejecuciones.ver", currentUserIsAdmin)
 
   return (<>
 
@@ -305,7 +307,7 @@ export function FlowConfigView({ flowId }: { flowId: string }) {
               <ArrowLeft className="size-4" />
             </Link>
           </Button>
-          {canRun && (
+          {canViewRuns && (
             <Button asChild variant="outline" size="icon-sm" title="Ver runs del flujo" aria-label="Ver runs del flujo">
               <Link href={`/flows/${flowId}/runs`}>
                 <Activity className="size-4" />
@@ -470,7 +472,7 @@ export function FlowConfigView({ flowId }: { flowId: string }) {
               <Play className="size-4" />
             </Button>
           )}
-          {canRun && (
+          {canDebug && (
             <Button
               variant="outline"
               size="icon-sm"

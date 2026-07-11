@@ -8,22 +8,22 @@ import { groupName, gruposConPermiso, tienePermisoGlobal } from "@/lib/permissio
 import { useStore } from "@/lib/store"
 
 export function DashboardView() {
-  const { currentUserId } = useStore()
+  const { currentUserId, currentUserIsAdmin } = useStore()
   const { data: groups = [] } = useGroups()
   const { data: flows = [] } = useFlows()
   const { data: tasks = [] } = useTasks()
-  const { data: logs = [] } = useLogs()
+  const { data: logs = [] } = useLogs({ enabled: currentUserIsAdmin })
   const { data: asignaciones = [] } = useAsignaciones()
   const { data: perfiles = [] } = usePerfiles()
 
-  const grupoIds = gruposConPermiso(groups, asignaciones, perfiles, currentUserId ?? "", "grupos.ver").map((group) => group.id)
+  const grupoIds = gruposConPermiso(groups, asignaciones, perfiles, currentUserId ?? "", "flujos.ver", currentUserIsAdmin).map((group) => group.id)
   const gruposVisibles = grupoIds.length
   const flowsVisibles = flows.filter((flow) => grupoIds.includes(flow.groupId)).length
   const tasksVisibles = tasks.filter((task) => {
     const flow = flows.find((item) => item.id === task.flowId)
     return flow && grupoIds.includes(flow.groupId)
   }).length
-  const logsVisibles = tienePermisoGlobal(asignaciones, perfiles, currentUserId ?? "", "ejecuciones.ver") ? logs.length : 0
+  const logsVisibles = currentUserIsAdmin ? logs.length : 0
 
   const recentFlows = flows.filter((flow) => grupoIds.includes(flow.groupId)).slice(-5).reverse()
   const upcomingTasks = tasks
@@ -32,7 +32,7 @@ export function DashboardView() {
       return flow && grupoIds.includes(flow.groupId)
     })
     .slice(0, 5)
-  const recentLogs = tienePermisoGlobal(asignaciones, perfiles, currentUserId ?? "", "ejecuciones.ver")
+  const recentLogs = currentUserIsAdmin
     ? logs.slice().reverse().slice(0, 5)
     : []
 

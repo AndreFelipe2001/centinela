@@ -1,4 +1,5 @@
 import type { Grupo, Asignacion, Perfil, Usuario } from "@/lib/store"
+import { getCompatiblePermissionIds } from "@/lib/system-defaults"
 
 export function groupName(groups: Grupo[], id: string): string {
   return groups.find((g) => g.id === id)?.name ?? "Sin grupo"
@@ -27,65 +28,73 @@ export function perfilEnGrupo(asignaciones: Asignacion[], perfiles: Perfil[], us
   return perfiles.find((p) => p.id === asig.perfilId) ?? null
 }
 
+function perfilTienePermiso(perfil: Perfil | null, permisoId: string): boolean {
+  if (!perfil) return false
+  return getCompatiblePermissionIds(permisoId).some((permiso) => perfil.permisos.includes(permiso))
+}
+
 export function tienePermisoEnGrupo(
   asignaciones: Asignacion[], perfiles: Perfil[],
-  usuarioId: string, grupoId: string, permisoId: string
+  usuarioId: string, grupoId: string, permisoId: string, isAdmin = false
 ): boolean {
   if (!usuarioId) return false
+  if (isAdmin) return true
   const perfil = perfilEnGrupo(asignaciones, perfiles, usuarioId, grupoId)
-  return perfil !== null && perfil.permisos.includes(permisoId)
+  return perfilTienePermiso(perfil, permisoId)
 }
 
 export function tienePermisoGlobal(
   asignaciones: Asignacion[], perfiles: Perfil[],
-  usuarioId: string, permisoId: string
+  usuarioId: string, permisoId: string, isAdmin = false
 ): boolean {
   if (!usuarioId) return false
+  if (isAdmin) return true
   return asignaciones.some((a) => {
     if (a.usuarioId !== usuarioId) return false
-    const perfil = perfiles.find((p) => p.id === a.perfilId)
-    return perfil?.permisos.includes(permisoId) ?? false
+    const perfil = perfiles.find((p) => p.id === a.perfilId) ?? null
+    return perfilTienePermiso(perfil, permisoId)
   })
 }
 
 export function gruposConPermiso(
   groups: Grupo[], asignaciones: Asignacion[], perfiles: Perfil[],
-  usuarioId: string, permisoId: string
+  usuarioId: string, permisoId: string, isAdmin = false
 ): Grupo[] {
   if (!usuarioId) return []
-  return groups.filter((g) => tienePermisoEnGrupo(asignaciones, perfiles, usuarioId, g.id, permisoId))
+  if (isAdmin) return groups
+  return groups.filter((g) => tienePermisoEnGrupo(asignaciones, perfiles, usuarioId, g.id, permisoId, isAdmin))
 }
 
 export function puedeCrearFlujo(
-  groups: Grupo[], asignaciones: Asignacion[], perfiles: Perfil[], currentUserId: string | null
+  groups: Grupo[], asignaciones: Asignacion[], perfiles: Perfil[], currentUserId: string | null, currentUserIsAdmin = false
 ): boolean {
   if (!currentUserId) return false
-  return gruposConPermiso(groups, asignaciones, perfiles, currentUserId, "flujos.crear").length > 0
+  return gruposConPermiso(groups, asignaciones, perfiles, currentUserId, "flujos.crear", currentUserIsAdmin).length > 0
 }
 
 export function puedeCrearTarea(
-  groups: Grupo[], asignaciones: Asignacion[], perfiles: Perfil[], currentUserId: string | null
+  groups: Grupo[], asignaciones: Asignacion[], perfiles: Perfil[], currentUserId: string | null, currentUserIsAdmin = false
 ): boolean {
   if (!currentUserId) return false
-  return gruposConPermiso(groups, asignaciones, perfiles, currentUserId, "tareas.crear").length > 0
+  return gruposConPermiso(groups, asignaciones, perfiles, currentUserId, "tareas.crear", currentUserIsAdmin).length > 0
 }
 
 export function puedeCrearGrupo(
-  asignaciones: Asignacion[], perfiles: Perfil[], currentUserId: string | null
+  _asignaciones: Asignacion[], _perfiles: Perfil[], currentUserId: string | null, currentUserIsAdmin = false
 ): boolean {
-  return tienePermisoGlobal(asignaciones, perfiles, currentUserId ?? "", "sistema.asignaciones")
+  return Boolean(currentUserId) && currentUserIsAdmin
 }
 
 export function puedeEditarGrupo(
-  asignaciones: Asignacion[], perfiles: Perfil[],
-  currentUserId: string | null, grupoId: string
+  _asignaciones: Asignacion[], _perfiles: Perfil[],
+  currentUserId: string | null, _grupoId: string, currentUserIsAdmin = false
 ): boolean {
-  return tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", grupoId, "grupos.editar")
+  return Boolean(currentUserId) && currentUserIsAdmin
 }
 
 export function puedeEjecutarEnGrupo(
   asignaciones: Asignacion[], perfiles: Perfil[],
-  currentUserId: string | null, grupoId: string
+  currentUserId: string | null, grupoId: string, currentUserIsAdmin = false
 ): boolean {
-  return tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", grupoId, "flujos.ejecutar")
+  return tienePermisoEnGrupo(asignaciones, perfiles, currentUserId ?? "", grupoId, "flujos.ejecutar", currentUserIsAdmin)
 }
